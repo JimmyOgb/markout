@@ -54,8 +54,6 @@ export default function MarkoutTerminalPage() {
   const [data, setData] = useState<AnalyzeResponse | null>(null);
   const [selectedPoolAddress, setSelectedPoolAddress] = useState<string | null>(null);
   const [tickerItems, setTickerItems] = useState<TickerItem[]>([]);
-  const [liveEnabled, setLiveEnabled] = useState(true);
-  const [countdownSec, setCountdownSec] = useState(20);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const activePreset = useMemo(
@@ -109,25 +107,18 @@ export default function MarkoutTerminalPage() {
     fetchTicker();
   }, [fetchAnalysis, fetchTicker]);
 
-  // Live 20s auto-polling engine (pauses when tab is hidden)
+  // Silent 20s background auto-polling (pauses when tab is hidden)
   useEffect(() => {
-    if (!liveEnabled) return;
     const id = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (typeof document !== 'undefined' && document.hidden) {
         return;
       }
-      setCountdownSec((prev) => {
-        if (prev <= 1) {
-          fetchAnalysis();
-          fetchTicker();
-          setRefreshTick((t) => t + 1);
-          return 20;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      fetchAnalysis();
+      fetchTicker();
+      setRefreshTick((t) => t + 1);
+    }, 20_000);
     return () => clearInterval(id);
-  }, [liveEnabled, fetchAnalysis, fetchTicker]);
+  }, [fetchAnalysis, fetchTicker]);
 
   const selectedPool = useMemo(() => {
     if (!data?.pools?.length) return null;
@@ -174,32 +165,6 @@ export default function MarkoutTerminalPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setLiveEnabled((v) => !v);
-                setCountdownSec(20);
-              }}
-              title="Toggle 20s live CoinGecko & Jupiter polling"
-              className={`relative overflow-hidden inline-flex items-center gap-2 rounded border px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors ${
-                liveEnabled
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                  : 'border-slate-700 bg-[#080C14] text-slate-400'
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  liveEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
-                }`}
-              />
-              <span>{liveEnabled ? `LIVE · ${countdownSec}s` : 'PAUSED'}</span>
-              {liveEnabled && (
-                <span
-                  className="absolute bottom-0 left-0 h-[2px] bg-emerald-400/70 transition-all duration-1000 ease-linear"
-                  style={{ width: `${((20 - countdownSec) / 20) * 100}%` }}
-                />
-              )}
-            </button>
             <span className="hidden sm:inline-block rounded border border-slate-800 bg-[#080C14] px-2.5 py-1 font-mono text-[11px] text-sky-400">
               Data by Coingecko API
             </span>
