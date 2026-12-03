@@ -107,7 +107,7 @@ export default function MarkoutTerminalPage() {
     fetchTicker();
   }, [fetchAnalysis, fetchTicker]);
 
-  // Silent 20s background auto-polling (pauses when tab is hidden)
+  // Silent 45s background auto-polling (pauses when tab is hidden)
   useEffect(() => {
     const id = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) {
@@ -116,7 +116,7 @@ export default function MarkoutTerminalPage() {
       fetchAnalysis();
       fetchTicker();
       setRefreshTick((t) => t + 1);
-    }, 20_000);
+    }, 45_000);
     return () => clearInterval(id);
   }, [fetchAnalysis, fetchTicker]);
 
