@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #080C14;
+  --foreground: #E2E8F0;
 }
 
 @theme inline {
@@ -12,15 +12,28 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+body {
+  background: #080C14;
+  color: #E2E8F0;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Override wallet-adapter button to fit dark terminal aesthetic */
+.wallet-adapter-button-trigger {
+  background-color: #0F172A !important;
+  border: 1px solid #1E293B !important;
+  color: #38BDF8 !important;
+  font-family: var(--font-geist-mono), monospace !important;
+  font-size: 12px !important;
+  height: 34px !important;
+  padding: 0 12px !important;
+  border-radius: 6px !important;
+}
+
+.wallet-adapter-button-trigger:hover {
+  background-color: #1E293B !important;
 }
