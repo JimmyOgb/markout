@@ -107,6 +107,8 @@ export function RiskCharts({ payoffCurve, volatility, selectedPoolName }: Props)
                 fill="#10B981"
                 fillOpacity={0.14}
                 strokeWidth={2}
+                isAnimationActive={true}
+                animationDuration={450}
               />
               <Area
                 type="monotone"
@@ -116,6 +118,8 @@ export function RiskCharts({ payoffCurve, volatility, selectedPoolName }: Props)
                 fill="#EF4444"
                 fillOpacity={0.14}
                 strokeWidth={2}
+                isAnimationActive={true}
+                animationDuration={450}
               />
               <Line
                 type="monotone"
@@ -124,6 +128,8 @@ export function RiskCharts({ payoffCurve, volatility, selectedPoolName }: Props)
                 stroke="#38BDF8"
                 strokeWidth={2.5}
                 dot={false}
+                isAnimationActive={true}
+                animationDuration={450}
               />
             </ComposedChart>
           </ResponsiveContainer>
@@ -171,6 +177,8 @@ export function RiskCharts({ payoffCurve, volatility, selectedPoolName }: Props)
                 name="24h Volume ($)"
                 fill="#1E293B"
                 opacity={0.75}
+                isAnimationActive={true}
+                animationDuration={450}
               />
               <Line
                 yAxisId="price"
@@ -180,6 +188,8 @@ export function RiskCharts({ payoffCurve, volatility, selectedPoolName }: Props)
                 stroke="#38BDF8"
                 strokeWidth={2}
                 dot={false}
+                isAnimationActive={true}
+                animationDuration={450}
               />
             </ComposedChart>
           </ResponsiveContainer>

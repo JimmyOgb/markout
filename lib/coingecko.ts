@@ -164,3 +164,39 @@ export async function fetchTokenPrices(addresses: string[]): Promise<Record<stri
   }
   return out;
 }
+
+export interface TickerItem {
+  symbol: string;
+  mint: string;
+  category: 'CRYPTO' | 'XSTOCK';
+  priceUsd: number;
+  change24hPct: number;
+}
+
+export async function fetchMarketTicker(
+  tokens: { symbol: string; mint: string; category: 'CRYPTO' | 'XSTOCK' }[]
+): Promise<TickerItem[]> {
+  const joined = tokens.map((t) => encodeURIComponent(t.mint)).join(',');
+  const res = await cgFetch<{
+    data?: {
+      attributes?: {
+        token_prices?: Record<string, string | null>;
+        h24_price_change_percentage?: Record<string, string | null>;
+      };
+    };
+  }>(
+    `/onchain/simple/networks/solana/token_price/${joined}?include_24hr_price_change=true`,
+    20_000
+  );
+
+  const prices = res.data?.attributes?.token_prices ?? {};
+  const changes = res.data?.attributes?.h24_price_change_percentage ?? {};
+
+  return tokens.map((t) => ({
+    symbol: t.symbol,
+    mint: t.mint,
+    category: t.category,
+    priceUsd: Number(prices[t.mint] ?? 0) || 0,
+    change24hPct: Number(changes[t.mint] ?? 0) || 0,
+  }));
+}

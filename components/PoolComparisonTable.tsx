@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { AnalyzedPool, RiskBadge } from '@/lib/lp-math';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { AlertTriangle, CheckCircle2, Layers, TrendingDown } from 'lucide-react';
 
 interface Props {
@@ -147,13 +148,17 @@ export function PoolComparisonTable({
                     </span>
                   </td>
                   <td className="px-3 py-3 text-right text-emerald-400">
-                    <div>+{fmtUsd(pool.grossFeeUsd)}</div>
+                    <div>
+                      +<AnimatedNumber value={pool.grossFeeUsd} formatter={fmtUsd} />
+                    </div>
                     <div className="text-[10px] text-emerald-500/80">
                       +{pool.grossFeePct.toFixed(2)}%
                     </div>
                   </td>
                   <td className="px-3 py-3 text-right text-red-400">
-                    <div>{fmtUsd(pool.estimatedIlUsd)}</div>
+                    <div>
+                      <AnimatedNumber value={pool.estimatedIlUsd} formatter={fmtUsd} />
+                    </div>
                     <div className="text-[10px] text-red-500/80">
                       {pool.estimatedIlPct.toFixed(2)}%
                     </div>
@@ -163,7 +168,9 @@ export function PoolComparisonTable({
                       isPositive ? 'text-emerald-400' : 'text-red-400'
                     }`}
                   >
-                    <div>{fmtSignedUsd(pool.netPnlUsd)}</div>
+                    <div>
+                      <AnimatedNumber value={pool.netPnlUsd} formatter={fmtSignedUsd} />
+                    </div>
                     <div className="text-[10px] opacity-80">
                       {pool.netPnlPct > 0 ? '+' : ''}
                       {pool.netPnlPct.toFixed(2)}%

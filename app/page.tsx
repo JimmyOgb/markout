@@ -16,6 +16,9 @@ import {
 import { PoolComparisonTable } from '@/components/PoolComparisonTable';
 import { RiskCharts } from '@/components/RiskCharts';
 import { ExecutionDesk } from '@/components/ExecutionDesk';
+import { LiveTickerStrip } from '@/components/LiveTickerStrip';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
+import type { TickerItem } from '@/lib/coingecko';
 import { AlertTriangle, RefreshCw, ShieldAlert, TrendingUp } from 'lucide-react';
 
 const WalletMultiButton = dynamic(
@@ -50,6 +53,10 @@ export default function MarkoutTerminalPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyzeResponse | null>(null);
   const [selectedPoolAddress, setSelectedPoolAddress] = useState<string | null>(null);
+  const [tickerItems, setTickerItems] = useState<TickerItem[]>([]);
+  const [liveEnabled, setLiveEnabled] = useState(true);
+  const [countdownSec, setCountdownSec] = useState(20);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const activePreset = useMemo(
     () => TOKEN_PRESETS.find((t) => t.mint === tokenAddress) ?? null,
@@ -86,9 +93,41 @@ export default function MarkoutTerminalPage() {
     }
   }, [tokenAddress, depositUsd, horizonDays, rangePct]);
 
+  const fetchTicker = useCallback(async () => {
+    try {
+      const res = await fetch('/api/market/ticker');
+      if (!res.ok) return;
+      const json = (await res.json()) as { items?: TickerItem[] };
+      if (json.items) setTickerItems(json.items);
+    } catch {
+      // ignore transient ticker error
+    }
+  }, []);
+
   useEffect(() => {
     fetchAnalysis();
-  }, [fetchAnalysis]);
+    fetchTicker();
+  }, [fetchAnalysis, fetchTicker]);
+
+  // Live 20s auto-polling engine (pauses when tab is hidden)
+  useEffect(() => {
+    if (!liveEnabled) return;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      setCountdownSec((prev) => {
+        if (prev <= 1) {
+          fetchAnalysis();
+          fetchTicker();
+          setRefreshTick((t) => t + 1);
+          return 20;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [liveEnabled, fetchAnalysis, fetchTicker]);
 
   const selectedPool = useMemo(() => {
     if (!data?.pools?.length) return null;
@@ -135,6 +174,32 @@ export default function MarkoutTerminalPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setLiveEnabled((v) => !v);
+                setCountdownSec(20);
+              }}
+              title="Toggle 20s live CoinGecko & Jupiter polling"
+              className={`relative overflow-hidden inline-flex items-center gap-2 rounded border px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors ${
+                liveEnabled
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                  : 'border-slate-700 bg-[#080C14] text-slate-400'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  liveEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                }`}
+              />
+              <span>{liveEnabled ? `LIVE · ${countdownSec}s` : 'PAUSED'}</span>
+              {liveEnabled && (
+                <span
+                  className="absolute bottom-0 left-0 h-[2px] bg-emerald-400/70 transition-all duration-1000 ease-linear"
+                  style={{ width: `${((20 - countdownSec) / 20) * 100}%` }}
+                />
+              )}
+            </button>
             <span className="hidden sm:inline-block rounded border border-slate-800 bg-[#080C14] px-2.5 py-1 font-mono text-[11px] text-sky-400">
               Data by Coingecko API
             </span>
@@ -142,6 +207,12 @@ export default function MarkoutTerminalPage() {
           </div>
         </div>
       </header>
+
+      <LiveTickerStrip
+        items={tickerItems}
+        activeMint={tokenAddress}
+        onSelectMint={(mint) => setTokenAddress(mint)}
+      />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 p-4">
         {/* Top Control Strip */}
@@ -319,8 +390,12 @@ export default function MarkoutTerminalPage() {
                     selectedPool.netPnlUsd >= 0 ? 'text-emerald-400' : 'text-red-400'
                   }`}
                 >
-                  {selectedPool.netPnlUsd >= 0 ? '+' : '-'}$
-                  {Math.abs(selectedPool.netPnlUsd).toFixed(2)}
+                  <AnimatedNumber
+                    value={selectedPool.netPnlUsd}
+                    formatter={(v) =>
+                      `${v >= 0 ? '+' : '-'}$${Math.abs(v).toFixed(2)}`
+                    }
+                  />
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
                   {selectedPool.netPnlPct >= 0 ? '+' : ''}
@@ -333,7 +408,10 @@ export default function MarkoutTerminalPage() {
                   30d Realized Volatility
                 </div>
                 <div className="mt-1.5 font-mono text-xl font-bold text-amber-400 tabular-nums">
-                  {data.volatility.annualizedVolPct.toFixed(1)}%
+                  <AnimatedNumber
+                    value={data.volatility.annualizedVolPct}
+                    formatter={(v) => `${v.toFixed(1)}%`}
+                  />
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
                   Daily σ: {(data.volatility.dailySigma * 100).toFixed(2)}% · Max DD: -
@@ -347,7 +425,10 @@ export default function MarkoutTerminalPage() {
                   <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
                 </div>
                 <div className="mt-1.5 font-mono text-xl font-bold text-red-400 tabular-nums">
-                  -${selectedPool.var95Usd.toFixed(2)}
+                  <AnimatedNumber
+                    value={selectedPool.var95Usd}
+                    formatter={(v) => `-$${v.toFixed(2)}`}
+                  />
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">
                   1.645σ × √{horizonDays}d on ${depositUsd.toLocaleString()}
@@ -359,7 +440,10 @@ export default function MarkoutTerminalPage() {
                   Concentration &amp; LP Flow
                 </div>
                 <div className="mt-1.5 font-mono text-xl font-bold text-sky-400 tabular-nums">
-                  {selectedPool.concentrationMultiplier.toFixed(2)}x
+                  <AnimatedNumber
+                    value={selectedPool.concentrationMultiplier}
+                    formatter={(v) => `${v.toFixed(2)}x`}
+                  />
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] text-slate-400 truncate">
                   {data.liquidityEvents.supported
@@ -387,6 +471,7 @@ export default function MarkoutTerminalPage() {
               depositUsd={depositUsd}
               selectedPool={selectedPool}
               activeTraderAddress={data.activeTraderAddress}
+              refreshTick={refreshTick}
             />
           </>
         )}

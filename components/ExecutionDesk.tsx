@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { VersionedTransaction } from '@solana/web3.js';
 import type { AnalyzedPool } from '@/lib/lp-math';
 import type { AuditedTrade } from '@/app/api/wallet/audit/route';
 import { USDC_MINT } from '@/lib/constants';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { Activity, ArrowRightLeft, Check, Copy, ExternalLink, Search, Zap } from 'lucide-react';
 
 interface WalletAuditResponse {
@@ -43,6 +44,7 @@ interface Props {
   depositUsd: number;
   selectedPool: AnalyzedPool | null;
   activeTraderAddress: string | null;
+  refreshTick: number;
 }
 
 export function ExecutionDesk({
@@ -51,6 +53,7 @@ export function ExecutionDesk({
   depositUsd,
   selectedPool,
   activeTraderAddress,
+  refreshTick,
 }: Props) {
   const { publicKey, sendTransaction } = useWallet();
   const { connection } = useConnection();
@@ -59,6 +62,10 @@ export function ExecutionDesk({
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditData, setAuditData] = useState<WalletAuditResponse | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
+  const [newTxHashes, setNewTxHashes] = useState<Set<string>>(new Set());
+  const seenTxHashesRef = useRef<Set<string>>(new Set());
+  const [lastAuditAt, setLastAuditAt] = useState<number | null>(null);
+  const [secondsAgo, setSecondsAgo] = useState<number>(0);
 
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteData, setQuoteData] = useState<JupiterOrderResponse | null>(null);
@@ -90,7 +97,23 @@ export function ExecutionDesk({
         if (!res.ok) {
           throw new Error(json.error || 'Audit failed');
         }
+        const incomingHashes = json.trades.map((t) => t.txHash);
+        if (seenTxHashesRef.current.size > 0) {
+          const fresh = new Set<string>();
+          for (const h of incomingHashes) {
+            if (!seenTxHashesRef.current.has(h)) fresh.add(h);
+          }
+          if (fresh.size > 0) {
+            setNewTxHashes(fresh);
+            setTimeout(() => setNewTxHashes(new Set()), 2000);
+          }
+        }
+        for (const h of incomingHashes) {
+          seenTxHashesRef.current.add(h);
+        }
         setAuditData(json);
+        setLastAuditAt(Date.now());
+        setSecondsAgo(0);
       } catch (e) {
         setAuditError(e instanceof Error ? e.message : 'Failed to audit wallet');
       } finally {
@@ -107,7 +130,23 @@ export function ExecutionDesk({
     }
   }, [selectedPool?.poolAddress, auditData, walletInput, runAudit]);
 
-  // Fetch live Jupiter V2 quote whenever token or depositUsd changes
+  // Live refresh on heartbeat tick
+  useEffect(() => {
+    if (refreshTick > 0 && (walletInput || selectedPool?.poolAddress)) {
+      runAudit();
+    }
+  }, [refreshTick, walletInput, selectedPool?.poolAddress, runAudit]);
+
+  // Live "Updated Xs ago" ticker
+  useEffect(() => {
+    if (!lastAuditAt) return;
+    const id = setInterval(() => {
+      setSecondsAgo(Math.max(0, Math.floor((Date.now() - lastAuditAt) / 1000)));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [lastAuditAt]);
+
+  // Fetch live Jupiter V2 quote whenever token, depositUsd, or refreshTick changes
   useEffect(() => {
     if (!tokenAddress || tokenAddress === USDC_MINT) return;
     let cancelled = false;
@@ -140,7 +179,7 @@ export function ExecutionDesk({
     return () => {
       cancelled = true;
     };
-  }, [tokenAddress, depositUsd]);
+  }, [tokenAddress, depositUsd, refreshTick]);
 
   async function handleExecuteSwap() {
     if (!publicKey) {
@@ -197,9 +236,16 @@ export function ExecutionDesk({
               Wallet Execution-Quality &amp; Markout Audit
             </h2>
           </div>
-          <span className="font-mono text-[11px] text-sky-400">
-            Data by Coingecko API
-          </span>
+          <div className="flex items-center gap-3">
+            {lastAuditAt && (
+              <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                Updated {secondsAgo}s ago
+              </span>
+            )}
+            <span className="font-mono text-[11px] text-sky-400">
+              Data by Coingecko API
+            </span>
+          </div>
         </div>
 
         <div className="p-4 space-y-4">
@@ -299,7 +345,14 @@ export function ExecutionDesk({
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
                     {auditData.trades.slice(0, 12).map((t) => (
-                      <tr key={t.txHash} className="hover:bg-slate-800/30">
+                      <tr
+                        key={t.txHash}
+                        className={`transition-colors duration-500 ${
+                          newTxHashes.has(t.txHash)
+                            ? 'bg-emerald-500/20'
+                            : 'hover:bg-slate-800/30'
+                        }`}
+                      >
                         <td className="px-3 py-2">
                           <span
                             className={`uppercase font-semibold ${
@@ -375,7 +428,7 @@ export function ExecutionDesk({
               <span className="text-slate-400">Position Share of Selected Pool</span>
               <span
                 className={`font-semibold tabular-nums ${
-                  (selectedPool?.positionShareOfPoolPct ?? 0) > 2
+                  (selectedPool?.positionShareOfPoolPct ?? 0) > 25
                     ? 'text-amber-400'
                     : 'text-emerald-400'
                 }`}
@@ -398,9 +451,13 @@ export function ExecutionDesk({
               <div className="space-y-1.5 tabular-nums">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Expected Output Value</span>
-                  <span className="text-slate-100 font-semibold">
-                    ${Number(quoteData.outUsdValue ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                  </span>
+                  <AnimatedNumber
+                    value={Number(quoteData.outUsdValue ?? 0)}
+                    className="text-slate-100 font-semibold"
+                    formatter={(v) =>
+                      `$${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                    }
+                  />
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Live Price Impact</span>

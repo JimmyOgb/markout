@@ -233,7 +233,8 @@ export function analyzePool(
   const { feeRate, feeTierLabel, feeInferred } = inferFeeTier(attrs.name, dex);
   const concentrationMultiplier = computeConcentrationMultiplier(rangePct);
 
-  const poolShare = reserveUsd > 0 ? depositUsd / reserveUsd : 0;
+  const postDepositReserveUsd = reserveUsd + depositUsd;
+  const poolShare = postDepositReserveUsd > 0 ? depositUsd / postDepositReserveUsd : 0;
   const grossFeeUsd = volume24hUsd * feeRate * horizonDays * poolShare;
   const grossFeePct = depositUsd > 0 ? (grossFeeUsd / depositUsd) * 100 : 0;
 
@@ -274,7 +275,7 @@ export function analyzePool(
   if (outOfRangeWarning || rangePct <= 15) {
     riskBadges.push('CONCENTRATED RANGE RISK');
   }
-  if (reserveUsd < 100_000 || positionShareOfPoolPct > 2) {
+  if (reserveUsd < 100_000 || positionShareOfPoolPct > 25) {
     riskBadges.push('THIN POOL DEPTH');
   }
 
@@ -307,11 +308,14 @@ export function analyzePool(
 }
 
 export function sortPoolsByRiskAdjustedCarry(pools: AnalyzedPool[]): AnalyzedPool[] {
-  const INSTITUTIONAL_MIN_RESERVE_USD = 10_000;
+  const depthTier = (reserveUsd: number): number => {
+    if (reserveUsd >= 100_000) return 2;
+    if (reserveUsd >= 10_000) return 1;
+    return 0;
+  };
   return [...pools].sort((a, b) => {
-    const aInst = a.reserveUsd >= INSTITUTIONAL_MIN_RESERVE_USD ? 1 : 0;
-    const bInst = b.reserveUsd >= INSTITUTIONAL_MIN_RESERVE_USD ? 1 : 0;
-    if (aInst !== bInst) return bInst - aInst;
+    const tierDiff = depthTier(b.reserveUsd) - depthTier(a.reserveUsd);
+    if (tierDiff !== 0) return tierDiff;
     return b.netPnlUsd - a.netPnlUsd;
   });
 }

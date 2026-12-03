@@ -33,16 +33,16 @@ Every metric in `lib/lp-math.ts` is computed deterministically from live CoinGec
 
 | Metric | Exact Formula / Rule |
 | :--- | :--- |
-| **Gross Fee Yield ($)** | $\text{GrossFees} = (\text{Volume}_{24h} \times \text{FeeTier} \times \text{HorizonDays}) \times \frac{\text{DepositUSD}}{\text{ReserveUSD}}$ |
+| **Gross Fee Yield ($)** | $\text{GrossFees} = (\text{Volume}_{24h} \times \text{FeeTier} \times \text{HorizonDays}) \times \frac{\text{DepositUSD}}{\text{ReserveUSD} + \text{DepositUSD}}$ |
 | **AMM Impermanent Loss** | $IL(r) = \frac{2\sqrt{r}}{1 + r} - 1$, where $r = P_{\text{end}} / P_{\text{start}}$ |
 | **Concentration Multiplier** | $M_{\text{conc}} = \min\!\left(25,\; \frac{1}{1 - \sqrt{1 - p}}\right)$ for symmetric range $[1-p, 1+p]$ ($1.0\times$ for Full Range) |
 | **Effective Concentrated IL** | $IL_{\text{eff}} = \min\!\left(0.95,\; |IL(r)| \cdot \sqrt{M_{\text{conc}}}\right)$ using $\max(\text{1}\sigma\text{ horizon move},\; \text{30d scaled ratio})$ |
 | **Net Expected PnL ($)** | $\text{NetPnL} = \text{GrossFees} - |\text{EstimatedIL}|$ |
-| **Break-Even Daily Volume** | $\text{BEVol}_{24h} = \frac{|\text{EstimatedIL}|}{\text{FeeTier} \times \text{HorizonDays} \times (\text{DepositUSD}/\text{ReserveUSD})}$ |
+| **Break-Even Daily Volume** | $\text{BEVol}_{24h} = \frac{|\text{EstimatedIL}|}{\text{FeeTier} \times \text{HorizonDays} \times (\text{DepositUSD}/(\text{ReserveUSD}+\text{DepositUSD}))}$ |
 | **30d Realized Volatility ($\sigma$)** | $\sigma_{\text{daily}} = \text{stddev}\!\left(\ln\frac{C_t}{C_{t-1}}\right)$, $\quad \sigma_{\text{ann}} = \sigma_{\text{daily}} \cdot \sqrt{365}$ |
 | **95% Parametric VaR ($)** | $\text{VaR}_{95} = \text{DepositUSD} \times 1.645 \times \sigma_{\text{daily}} \times \sqrt{\text{HorizonDays}}$ |
 | **Out-of-Range Warning** | Triggered when `rangePct < 100` and $\frac{\text{30d High-Low Swing \%}}{2} > \text{rangePct}$ |
-| **Institutional Depth Gate** | Pools with $\text{ReserveUSD} < \$10{,}000$ are flagged `THIN POOL DEPTH` and ranked below institutional-depth pools (`>= $10,000`) |
+| **Institutional Depth Gate** | Pools with $\text{ReserveUSD} < \$100{,}000$ or post-deposit share $>25\%$ are flagged `THIN POOL DEPTH` and ranked below institutional-depth pools (`>= $100,000`) |
 | **Markout vs. Live Spot (bps)** | Signed execution price variance between on-chain trade fill price and CoinGecko live spot reference price |
 
 ---
