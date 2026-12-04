@@ -1,156 +1,105 @@
-# MARKOUT — Solana LP Risk Planner & Execution-Quality Desk
+# Markout
 
-[![Live App](https://img.shields.io/badge/Live%20Terminal-markout--gamma.vercel.app-10B981?style=for-the-badge)](https://markout-gamma.vercel.app)
-[![Solana Blink](https://img.shields.io/badge/Solana%20Actions-v2.1.3%20Blink-38BDF8?style=for-the-badge)](https://markout-gamma.vercel.app/actions.json)
-[![CoinGecko API](https://img.shields.io/badge/Data%20by-CoinGecko%20Pro%20%26%20Onchain%20API-8DC63F?style=for-the-badge)](https://www.coingecko.com/en/api)
-[![Jupiter V2](https://img.shields.io/badge/Execution-Jupiter%20Swap%20V2-F59E0B?style=for-the-badge)](https://station.jup.ag/)
-[![Next.js](https://img.shields.io/badge/Next.js-16%20App%20Router-000000?style=for-the-badge&logo=nextdotjs)](https://nextjs.org/)
+[![Track](https://img.shields.io/badge/CoinGecko%20%C3%97%20Superteam%20Long%20Tail%20Solana%20Hackathon-Trading%20%26%20Financial%20Markets-F59E0B?style=for-the-badge)](#)
+[![Live App](https://img.shields.io/badge/Live%20App-markout--gamma.vercel.app-10B981?style=for-the-badge)](https://markout-gamma.vercel.app)
+[![Demo Video](https://img.shields.io/badge/Watch%203--Min%20Demo-YouTube-FF0000?style=for-the-badge&logo=youtube)](https://youtu.be/nhzt_48IN7Y)
+[![Solana Blink](https://img.shields.io/badge/Solana%20Blink-actions.json%20v2.1.3-38BDF8?style=for-the-badge)](https://markout-gamma.vercel.app/actions.json)
 
-**An institutional-grade position sizing, cross-DEX LP risk simulation, and wallet execution-quality workstation for Solana crypto tokens and tokenized equities (xStocks) — powered by live CoinGecko Pro/Onchain API and Jupiter Swap V2.**
+*A quantitative Solana LP risk planner and wallet execution-quality desk that replaces headline APYs with post-deposit diluted yield, exact AMM Impermanent Loss, 30-day realized volatility, 95% VaR, and per-trade markout in bps.*
 
-- **Live Production Terminal:** [https://markout-gamma.vercel.app](https://markout-gamma.vercel.app)
-- **Live Solana Blink Manifest:** [https://markout-gamma.vercel.app/actions.json](https://markout-gamma.vercel.app/actions.json)
-- **Track:** CoinGecko × Superteam Long Tail Solana Hackathon — **Trading & Financial Markets**
+**[Live App](https://markout-gamma.vercel.app)** | **[▶ Watch 3-Min Demo Video](https://youtu.be/nhzt_48IN7Y)** | **[Solana Blink (`actions.json`)](https://markout-gamma.vercel.app/actions.json)**
 
-![Markout Cross-DEX LP Risk Desk](docs/screenshots/markout-desk.png)
+[![Watch 3-Minute Live Demo](https://img.youtube.com/vi/nhzt_48IN7Y/maxresdefault.jpg)](https://youtu.be/nhzt_48IN7Y)
 
----
-
-## 1. The Problem: Why Headline LP APYs Mislead Capital Allocators
-
-Most Solana LP dashboards surface raw 24-hour fee APRs without modeling the three risks that actually determine whether a liquidity provider makes or loses money:
-1. **Impermanent Loss vs. Fee Carry:** High-volume pools often experience realized volatility that exceeds fee accrual, resulting in negative net carry.
-2. **Concentrated Liquidity Range Risk & Dust-Pool Distortion:** Narrow CLMM ranges (`±5%`, `±15%`) amplify IL and stop earning fees when price swings out of range. Meanwhile, dust pools (`<$10,000` TVL) with artificial volume-to-TVL ratios routinely top naive rankings.
-3. **Hidden Execution Slippage (Markout):** Entering or rebalancing a position without checking pool share and execution markout against live spot leaks basis points on every swap.
-
-**Markout** solves all three with deterministic TypeScript math over live on-chain CoinGecko and Jupiter V2 telemetry — **zero mocks, zero hardcoded APYs, zero simulated wallets.**
+**[▶ Watch 3-Minute Live Demo](https://youtu.be/nhzt_48IN7Y)**
 
 ---
 
-## 2. Quantitative Methodology (Verifiable Equations)
+## Why This Exists (Problem → Real-World Product)
 
-Every metric in `lib/lp-math.ts` is computed deterministically from live CoinGecko Onchain responses:
+Most Solana LP dashboards surface raw 24-hour fee APRs while hiding diluted post-deposit yield, concentrated CLMM Impermanent Loss, dust-pool distortion, and execution slippage. **Markout** gives active Solana LPs, market makers, and tokenized-stock traders deterministic TypeScript risk math (`lib/lp-math.ts`) over live CoinGecko Onchain pools, 30-day OHLCV volatility, wallet trade fills, and Jupiter Swap V2 quotes—with zero mocks.
 
-| Metric | Exact Formula / Rule |
-| :--- | :--- |
-| **Gross Fee Yield ($)** | $\text{GrossFees} = (\text{Volume}_{24h} \times \text{FeeTier} \times \text{HorizonDays}) \times \frac{\text{DepositUSD}}{\text{ReserveUSD} + \text{DepositUSD}}$ |
-| **AMM Impermanent Loss** | $IL(r) = \frac{2\sqrt{r}}{1 + r} - 1$, where $r = P_{\text{end}} / P_{\text{start}}$ |
-| **Concentration Multiplier** | $M_{\text{conc}} = \min\!\left(25,\; \frac{1}{1 - \sqrt{1 - p}}\right)$ for symmetric range $[1-p, 1+p]$ ($1.0\times$ for Full Range) |
-| **Effective Concentrated IL** | $IL_{\text{eff}} = \min\!\left(0.95,\; |IL(r)| \cdot \sqrt{M_{\text{conc}}}\right)$ using $\max(\text{1}\sigma\text{ horizon move},\; \text{30d scaled ratio})$ |
-| **Net Expected PnL ($)** | $\text{NetPnL} = \text{GrossFees} - |\text{EstimatedIL}|$ |
-| **Break-Even Daily Volume** | $\text{BEVol}_{24h} = \frac{|\text{EstimatedIL}|}{\text{FeeTier} \times \text{HorizonDays} \times (\text{DepositUSD}/(\text{ReserveUSD}+\text{DepositUSD}))}$ |
-| **30d Realized Volatility ($\sigma$)** | $\sigma_{\text{daily}} = \text{stddev}\!\left(\ln\frac{C_t}{C_{t-1}}\right)$, $\quad \sigma_{\text{ann}} = \sigma_{\text{daily}} \cdot \sqrt{365}$ |
-| **95% Parametric VaR ($)** | $\text{VaR}_{95} = \text{DepositUSD} \times 1.645 \times \sigma_{\text{daily}} \times \sqrt{\text{HorizonDays}}$ |
-| **Out-of-Range Warning** | Triggered when `rangePct < 100` and $\frac{\text{30d High-Low Swing \%}}{2} > \text{rangePct}$ |
-| **Institutional Depth Gate** | Pools with $\text{ReserveUSD} < \$100{,}000$ or post-deposit share $>25\%$ are flagged `THIN POOL DEPTH` and ranked below institutional-depth pools (`>= $100,000`) |
-| **Markout vs. Live Spot (bps)** | Signed execution price variance between on-chain trade fill price and CoinGecko live spot reference price |
+**What Makes It Production-Grade**
+- **Live CoinGecko Pro & Onchain Data:** Cross-DEX pool discovery, 30-day daily OHLCV log-return volatility, LP liquidity events, wallet trades, and live spot prices.
+- **Server-Side Key Proxying:** `COINGECKO_API_KEY` and `JUPITER_API_KEY` remain strictly server-side in `lib/coingecko.ts` and `app/api/*`.
+- **Server TTL Caching:** `lib/cache.ts` enforces 45s TTL caching across CoinGecko endpoints for responsive interactive simulations.
+- **Input Validation & Institutional Depth Gating:** Validates SPL mints via `@solana/web3.js` `PublicKey` and gates pools under `$100,000` reserve depth or `> 25%` post-deposit share.
+- **Solana Actions & Blinks v2.1.3:** Full CORS-compliant `/actions.json` and `/api/actions/size` for risk-sized swap execution.
 
 ---
 
-## 3. 60-Second Judge Verification Guide
+## 60-Second Judge Verification Guide
 
 Verify the live deployment at **[https://markout-gamma.vercel.app](https://markout-gamma.vercel.app)**:
 
-1. **Cross-DEX Crypto Analysis (`JUP`):**
-   - Load the homepage (`$5,000`, `14 Days`, `±15%`). Inspect the **Cross-DEX LP Risk & Carry Matrix** comparing Raydium, Orca, Meteora, and Solana venues ranked by Net Risk-Adjusted Carry with institutional-depth gating (`>= $10K` TVL).
-2. **Tokenized Equity Coverage (`NVDAx` / `TSLAx`):**
-   - Click **`NVDAx`** in the Asset Universe strip. Observe live Solana tokenized stock pools, 30-day realized volatility, 95% VaR, and Out-of-Range warnings when narrowing range width to `±5%`.
-3. **Interactive Payoff Curve & 30d OHLCV:**
-   - Click any pool row to dynamically recompute the **LP Payoff Curve (-40% to +40% price shock)** and toggle to **30-Day Realized Volatility & OHLCV**.
-4. **Live Wallet Execution-Quality Audit:**
-   - Click **`Audit Active Pool Flow`** (or paste any Solana wallet) in the **Wallet Execution-Quality & Markout Audit** panel to inspect real on-chain trades, audited USD volume, **Markout vs. Live Spot (bps)**, and hidden slippage ($).
-5. **Live API & Solana Blink Smoke Checks:**
+1. **Cross-DEX LP Carry & Tokenized Stock Analysis (`/`):**
+   - Inspect the default `JUP` (`$5,000`, `14 Days`, `±15%`) **Cross-DEX LP Risk & Carry Matrix** comparing Raydium, Orca, and Meteora, then click **`NVDAx`** to see tokenized stock 30d realized volatility, 95% VaR, and Out-of-Range warnings at `±5%`.
+2. **Wallet Execution-Quality & Markout Audit:**
+   - Click **`Audit Active Pool Flow`** (or paste any Solana wallet) to inspect real on-chain fills, **Markout vs. Live Spot (bps)**, and hidden slippage ($).
+3. **Verify `/actions.json` & Primary Live API Route via `curl`:**
    ```bash
+   curl -s https://markout-gamma.vercel.app/actions.json
    curl -s "https://markout-gamma.vercel.app/api/lp/analyze?tokenAddress=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&depositUsd=5000&horizonDays=14&rangePct=15"
-   curl -s "https://markout-gamma.vercel.app/api/jupiter/quote?inputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&outputMint=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&amount=5000000000"
-   curl -i -X OPTIONS "https://markout-gamma.vercel.app/api/actions/size"
    ```
 
 ---
 
-## 4. System Architecture
+## Architecture & CoinGecko API Integration
 
 ```mermaid
 flowchart LR
-  subgraph External["Live Market & Execution APIs"]
-    CG["CoinGecko Pro & Onchain API\n(Pools, 30d OHLCV, Trades, Spot)"]
-    JUP["Jupiter Swap V2 API\n(/swap/v2/order)"]
-  end
-
-  subgraph Server["Next.js App Router API Proxy (45s TTL Cache)"]
-    LP["/api/lp/analyze\nlib/lp-math.ts"]
-    WA["/api/wallet/audit\nMarkout vs. Spot"]
-    JQ["/api/jupiter/quote\nSize Impact & Order"]
-    BL["/actions.json & /api/actions/size\nSolana Actions v2.1.3"]
-  end
-
-  subgraph Client["Institutional Terminal UI"]
-    UI1["Cross-DEX Carry Matrix"]
-    UI2["Recharts Payoff & OHLCV"]
-    UI3["Execution Audit & Wallet Adapter"]
-  end
-
-  CG --> LP
-  CG --> WA
-  JUP --> JQ
-  JUP --> BL
-  LP --> UI1
-  LP --> UI2
-  WA --> UI3
-  JQ --> UI3
+    U["Quant Desk UI / Wallet Adapter / Blink"] -->|"GET /api/lp/analyze, /api/wallet/audit, /api/jupiter/quote"| API["Next.js Server Proxy + 45s TTL Cache (lib/lp-math.ts)"]
+    API -->|"Pools, 30d OHLCV, Liquidity Events, Trades, Spot"| CG["CoinGecko Pro & Onchain API"]
+    API -->|"Size Impact & Signable Tx"| JUP["Jupiter Swap V2 (/swap/v2/order)"]
+    U -->|"Sign VersionedTransaction"| RPC["Solana Mainnet RPC"]
 ```
 
----
+| Endpoint | Purpose in App | Cache TTL |
+| :--- | :--- | :--- |
+| `/onchain/networks/solana/tokens/{address}/pools` | Cross-DEX pool discovery (Raydium, Orca, Meteora) and reserve/volume data | 45s |
+| `/onchain/networks/solana/pools/{address}/ohlcv/day?limit=30` | 30-day daily candles for realized log-return volatility ($\sigma$), drawdown, and swing | 45s |
+| `/onchain/networks/solana/pools/{address}/liquidity_events?limit=20` | Recent LP add/remove flow telemetry | 45s |
+| `/onchain/networks/solana/wallets/{address}/trades` | Per-wallet historical DEX trade fills for execution markout auditing | 45s |
+| `/onchain/networks/solana/pools/{address}/trades` | Live active trader discovery and pool-flow fallback | 45s |
+| `/onchain/simple/networks/solana/token_price/{addresses}` | Live spot reference prices for **Markout vs. Live Spot (bps)** | 45s |
 
-## 5. How CoinGecko API is Used
-
-All CoinGecko requests are proxied server-side via `lib/coingecko.ts` with 45-second TTL caching (`lib/cache.ts`), and `"Data by Coingecko API"` is displayed on the header, Cross-DEX Pool Comparison Table, Recharts Payoff/OHLCV Chart, Wallet Execution-Quality Desk, and footer.
-
-| CoinGecko Endpoint | Purpose in Markout |
-| :--- | :--- |
-| `/onchain/networks/solana/tokens/{address}/pools` | Cross-DEX pool discovery (Raydium, Orca, Meteora, etc.): reserve USD, 24h volume, fee tier inference, base/quote prices |
-| `/onchain/networks/solana/pools/{address}/ohlcv/day?limit=30` | 30-day daily candles for realized log-return volatility ($\sigma$), max drawdown, and price swing |
-| `/onchain/networks/solana/pools/{address}/liquidity_events?limit=20` | Recent LP add/remove flow telemetry (gracefully handled when a Solana DEX is untracked) |
-| `/onchain/networks/solana/wallets/{address}/trades` | Per-wallet historical DEX trade fills for execution markout auditing |
-| `/onchain/networks/solana/pools/{address}/trades` | Live active trader discovery and graceful pool-flow fallback for empty wallets |
-| `/onchain/simple/networks/solana/token_price/{addresses}` | Live spot reference prices to compute **Markout vs. Live Spot (bps)** and hidden slippage ($) |
+**Data by Coingecko API**
 
 ---
 
-## 6. How Solana is Used
+## Solana Integration
 
-- **Crypto & Tokenized Stocks (xStocks):** Supports native SPL crypto (`JUP`, `BONK`), tokenized equities (`NVDAx`, `TSLAx`), and any custom Solana SPL mint validated via `@solana/web3.js` `PublicKey`.
-- **Jupiter Swap V2 (`/swap/v2/order`):** Computes live position-size price impact, multi-hop route plan, and signable `VersionedTransaction` for connected Solana wallets (`@solana/wallet-adapter-react`).
-- **Solana Actions / Blinks v2.1.3:** Exposes `/actions.json` and `/api/actions/size` with full CORS headers (`X-Action-Version: 2.1.3`, `X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) so any trader can execute a risk-sized swap directly via a Solana Blink.
-
----
-
-## 7. Product Screenshots
-
-### LP Payoff Curve (-40% to +40% Price Shock)
-![Markout LP Payoff Curve](docs/screenshots/markout-payoff-curve.png)
-
-### Tokenized Stock LP Risk Analysis (`NVDAx` xStock)
-![Markout Tokenized Stock Analysis](docs/screenshots/markout-tokenized-stock.png)
-
-### Wallet Execution-Quality Audit & Jupiter V2 Desk
-![Markout Execution Audit](docs/screenshots/markout-execution-audit.png)
+- **Crypto & Tokenized Stocks (xStocks):** Supports native SPL crypto (`JUP`, `BONK`), tokenized equities (`NVDAx`, `TSLAx`), and custom SPL mints validated with `@solana/web3.js` `PublicKey`.
+- **Jupiter Swap V2 (`/swap/v2/order`):** Computes live position-size price impact, multi-hop routes, and signable `VersionedTransaction` payloads via `@solana/wallet-adapter-react`.
+- **Solana Actions & Blinks v2.1.3:** Exposes `/actions.json` and `/api/actions/size` with `Access-Control-Allow-Origin: *`, `X-Action-Version: 2.1.3`, and `X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`.
 
 ---
 
-## 8. Local Setup
+## Screenshots
+
+| Cross-DEX LP Risk Desk (`JUP`) | LP Payoff Curve (-40% to +40%) |
+| :---: | :---: |
+| ![Markout Cross-DEX LP Risk Desk](docs/screenshots/markout-desk.png) | ![Markout LP Payoff Curve](docs/screenshots/markout-payoff-curve.png) |
+
+| Tokenized Stock LP Analysis (`NVDAx`) | Wallet Execution-Quality Audit |
+| :---: | :---: |
+| ![Markout Tokenized Stock Analysis](docs/screenshots/markout-tokenized-stock.png) | ![Markout Execution Audit](docs/screenshots/markout-execution-audit.png) |
+
+---
+
+## Post-Hackathon Roadmap
+
+- **Active LP Position Tracking:** Index connected wallet Orca/Raydium/Meteora NFT positions to compute live realized fee carry vs. Impermanent Loss.
+- **Out-of-Range & Volatility Alerts:** Push notifications when spot price approaches a CLMM position's lower/upper tick boundary or 30d realized $\sigma$ spikes.
+- **Multi-Leg Rebalance Blinks:** Generate one-click Solana Blinks to close out-of-range positions and re-center liquidity.
+
+---
+
+## Local Development
 
 ```bash
 git clone https://github.com/JimmyOgb/markout.git
-cd markout
-cp .env.example .env.local
-# Add your COINGECKO_API_KEY and JUPITER_API_KEY to .env.local
+cd markout && cp .env.example .env.local
 npm install --legacy-peer-deps
 npm run dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000).
-
----
-
-*Built from scratch in December 2026 for the CoinGecko × Superteam Long Tail Solana Hackathon (Trading & Financial Markets track).*
