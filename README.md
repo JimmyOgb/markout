@@ -15,11 +15,11 @@
 
 ---
 
-## Why This Exists (Problem → Real-World Product)
+## Why People Would Use This Next Week (Usefulness & Real-World Fit)
 
 Most Solana LP dashboards surface raw 24-hour fee APRs while hiding diluted post-deposit yield, concentrated CLMM Impermanent Loss, dust-pool distortion, and execution slippage. **Markout** gives active Solana LPs, market makers, and tokenized-stock traders deterministic TypeScript risk math (`lib/lp-math.ts`) over live CoinGecko Onchain pools, 30-day OHLCV volatility, wallet trade fills, and Jupiter Swap V2 quotes—with zero mocks.
 
-**What Makes It Production-Grade**
+### Cache TTL Notes
 - **Live CoinGecko Pro & Onchain Data:** Cross-DEX pool discovery, 30-day daily OHLCV log-return volatility, LP liquidity events, wallet trades, and live spot prices.
 - **Server-Side Key Proxying:** `COINGECKO_API_KEY` and `JUPITER_API_KEY` remain strictly server-side in `lib/coingecko.ts` and `app/api/*`.
 - **Server TTL Caching:** `lib/cache.ts` enforces 45s TTL caching across CoinGecko endpoints for responsive interactive simulations.
@@ -28,7 +28,7 @@ Most Solana LP dashboards surface raw 24-hour fee APRs while hiding diluted post
 
 ---
 
-## 60-Second Judge Verification Guide
+## 60-Second Judge Verification Guide (Live Production First)
 
 Verify the live deployment at **[https://markout-gamma.vercel.app](https://markout-gamma.vercel.app)**:
 
@@ -44,7 +44,7 @@ Verify the live deployment at **[https://markout-gamma.vercel.app](https://marko
 
 ---
 
-## Architecture & CoinGecko API Integration
+## CoinGecko Data at Work (Architecture & Endpoints)
 
 ```mermaid
 flowchart LR
@@ -93,13 +93,21 @@ flowchart LR
 - **Out-of-Range & Volatility Alerts:** Push notifications when spot price approaches a CLMM position's lower/upper tick boundary or 30d realized $\sigma$ spikes.
 - **Multi-Leg Rebalance Blinks:** Generate one-click Solana Blinks to close out-of-range positions and re-center liquidity.
 
----
+## Cache TTL Notes
 
-## Local Development
+Cache behavior in code: CoinGecko API reads use a 45-second in-process TTL by default; the live ticker uses 20 seconds. LP analysis and wallet audit do not set explicit Vercel edge-cache headers. Jupiter quotes use a separate 30-second in-process cache.
 
-```bash
+## Run Locally (Reproducible Setup)
+
+~~~bash
 git clone https://github.com/JimmyOgb/markout.git
-cd markout && cp .env.example .env.local
-npm install --legacy-peer-deps
+cd markout
+cp .env.example .env.local
+npm install
 npm run dev
-```
+~~~
+
+| Environment variable | Purpose |
+| --- | --- |
+| COINGECKO_API_KEY | Server-side CoinGecko Pro authentication |
+| JUPITER_API_KEY | Server-side Jupiter Swap V2 authentication |
