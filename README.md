@@ -15,6 +15,17 @@
 
 ---
 
+## Navigation & Routes
+
+| Route | Purpose | Key Features |
+| :--- | :--- | :--- |
+| **`/`** | **Compact Landing Page** | Live Hero Widget pulling JUP spot price, average markout (bps), Jupiter Swap V2 price impact, and top-venue 14d net carry from `/api/market/ticker`, `/api/lp/analyze`, `/api/wallet/audit`, and `/api/jupiter/quote`, plus the `01 → 03` walkthrough (**Trade Execution → CoinGecko Reference Price → Markout Delta**). |
+| **`/app`** | **Preloaded Markout Workspace** | No wallet required. Includes 2 one-click sample presets (**JUP · $5K · 14d · ±15%** and **NVDAx · $25K · 30d · ±15%**) and an adversarial **Try to Break It: BONK $250K · ±5%** button that triggers live adverse-execution / out-of-range warnings in rose (`#F43F5E`). |
+| **`/proof`** | **Wallet-Free Verifier** | Read-only health check verifying Solana RPC status (`getSlot`, `getBlockHeight`, latency), CoinGecko Spot Reference Feed (`/api/market/ticker`), and live endpoint availability (`/api/market/ticker`, `/api/lp/analyze`, `/api/wallet/audit`, `/api/jupiter/quote`, `/api/actions/size`) with `"Data by CoinGecko API"` attribution. |
+| **`/actions.json`** | **Solana Actions / Blinks Manifest** | CORS-compliant Solana Actions v2.1.3 manifest routing risk-sized swaps to `/api/actions/size`. |
+
+---
+
 ## Why People Would Use This Next Week (Usefulness & Real-World Fit)
 
 Most Solana LP dashboards surface raw 24-hour fee APRs while hiding diluted post-deposit yield, concentrated CLMM Impermanent Loss, dust-pool distortion, and execution slippage. **Markout** gives active Solana LPs, market makers, and tokenized-stock traders deterministic TypeScript risk math (`lib/lp-math.ts`) over live CoinGecko Onchain pools, 30-day OHLCV volatility, wallet trade fills, and Jupiter Swap V2 quotes—with zero mocks.
@@ -32,11 +43,13 @@ Most Solana LP dashboards surface raw 24-hour fee APRs while hiding diluted post
 
 Verify the live deployment at **[https://markout-gamma.vercel.app](https://markout-gamma.vercel.app)**:
 
-1. **Cross-DEX LP Carry & Tokenized Stock Analysis (`/`):**
-   - Inspect the default `JUP` (`$5,000`, `14 Days`, `±15%`) **Cross-DEX LP Risk & Carry Matrix** comparing Raydium, Orca, and Meteora, then click **`NVDAx`** to see tokenized stock 30d realized volatility, 95% VaR, and Out-of-Range warnings at `±5%`.
-2. **Wallet Execution-Quality & Markout Audit:**
-   - Click **`Audit Active Pool Flow`** (or paste any Solana wallet) to inspect real on-chain fills, **Markout vs. Live Spot (bps)**, and hidden slippage ($).
-3. **Verify `/actions.json` & Primary Live API Route via `curl`:**
+1. **Inspect Live Markout on `/`:**
+   - Check the live Hero Widget (`JUP` spot reference, average markout in bps, Jupiter V2 price impact, and 14d net carry) and the `01 → 03` execution pipeline.
+2. **Cross-DEX LP Carry & Adversarial Stress Test on `/app` (No Wallet Required):**
+   - Click the **JUP · $5K · 14d · ±15%** or **NVDAx · $25K · 30d · ±15%** quick preset, then click **Try to Break It: BONK $250K · ±5%** to trigger live out-of-range / adverse-execution warnings in rose (`#F43F5E`).
+3. **Wallet-Free Feed Proof on `/proof`:**
+   - Verify live Solana RPC (`getSlot`, `getBlockHeight`, latency), CoinGecko Spot Reference prices, and all `/api/*` endpoints.
+4. **Verify `/actions.json` & Primary Live API Route via `curl`:**
    ```bash
    curl -s https://markout-gamma.vercel.app/actions.json
    curl -s "https://markout-gamma.vercel.app/api/lp/analyze?tokenAddress=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&depositUsd=5000&horizonDays=14&rangePct=15"
