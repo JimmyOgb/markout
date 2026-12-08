@@ -14,30 +14,62 @@ import {
 } from '@/lib/lp-math';
 import { PoolComparisonTable } from '@/components/PoolComparisonTable';
 import { RiskCharts } from '@/components/RiskCharts';
-import { ExecutionDesk } from '@/components/ExecutionDesk';
+import {
+  ExecutionDesk,
+  type LiveExecutionMetrics,
+} from '@/components/ExecutionDesk';
+import {
+  DecisionLog,
+  type DecisionAction,
+  type DecisionLogEntry,
+} from '@/components/DecisionLog';
 import { LiveTickerStrip } from '@/components/LiveTickerStrip';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { TopNav } from '@/components/TopNav';
 import type { TickerItem } from '@/lib/coingecko';
+import { SOL_MINT } from '@/lib/constants';
 import {
   AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
   Flame,
+  Plus,
   RefreshCw,
   ShieldAlert,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
 
+interface RwaReferenceResponse {
+  mint: string;
+  symbol: string;
+  name: string;
+  rwaId: string;
+  assetType: string;
+  onchainPriceUsd: number;
+  onchainReserveUsd: number;
+  onchainChange24hPct: number;
+  rwaRefPriceUsd: number;
+  rwaMarketCapUsd: number;
+  rwaVolume24hUsd: number;
+  spreadBps: number;
+  fallbackUsed: boolean;
+  lastUpdated: string;
+}
+
 interface AnalyzeResponse {
   tokenAddress: string;
   depositUsd: number;
   horizonDays: number;
   rangePct: number;
+  referencePriceUsd?: number;
   topPoolAddress: string;
   activeTraderAddress: string | null;
   volatility: VolatilityMetrics;
   liquidityEvents: { events: unknown[]; supported: boolean; note?: string };
   pools: AnalyzedPool[];
+  samePairVenues?: AnalyzedPool[];
   payoffCurve: PayoffPoint[];
   attribution: string;
   timestamp: string;
@@ -58,16 +90,25 @@ const SAMPLE_ANALYSES: SamplePreset[] = [
   {
     id: 'jup-benchmark',
     label: 'JUP · $5K · 14d · ±15%',
-    badge: 'SAMPLE 01',
+    badge: 'CRYPTO',
     mint: TOKEN_PRESETS[0].mint,
     depositUsd: 5000,
     horizonDays: 14,
     rangePct: 15,
   },
   {
+    id: 'sol-benchmark',
+    label: 'SOL · $10K · 14d · ±15%',
+    badge: 'SOLANA',
+    mint: SOL_MINT,
+    depositUsd: 10000,
+    horizonDays: 14,
+    rangePct: 15,
+  },
+  {
     id: 'nvdax-xstock',
     label: 'NVDAx · $25K · 30d · ±15%',
-    badge: 'SAMPLE 02',
+    badge: 'RWA STOCK',
     mint: TOKEN_PRESETS[2].mint,
     depositUsd: 25000,
     horizonDays: 30,
@@ -99,13 +140,34 @@ export function MarkoutWorkspace() {
   const [selectedPoolAddress, setSelectedPoolAddress] = useState<string | null>(null);
   const [tickerItems, setTickerItems] = useState<TickerItem[]>([]);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [rwaRef, setRwaRef] = useState<RwaReferenceResponse | null>(null);
+  const [liveMetrics, setLiveMetrics] = useState<LiveExecutionMetrics>({
+    avgMarkoutBps: null,
+    hiddenSlippageUsd: null,
+    tradeCount: null,
+    jupiterImpactPct: null,
+    jupiterSlippageBps: null,
+    jupiterRoute: null,
+  });
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
+  const [decisionLog, setDecisionLog] = useState<DecisionLogEntry[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('markout_decision_log_v1');
+      return raw ? (JSON.parse(raw) as DecisionLogEntry[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const activePreset = useMemo(
     () => TOKEN_PRESETS.find((t) => t.mint === tokenAddress) ?? null,
     [tokenAddress]
   );
 
-  const tokenSymbol = activePreset?.symbol ?? `${tokenAddress.slice(0, 4)}…`;
+  const tokenSymbol =
+    activePreset?.symbol ??
+    (tokenAddress === SOL_MINT ? 'SOL' : `${tokenAddress.slice(0, 4)}…`);
 
   const applyScenario = useCallback((preset: SamplePreset) => {
     setTokenAddress(preset.mint);
@@ -159,6 +221,42 @@ export function MarkoutWorkspace() {
     fetchTicker();
   }, [fetchAnalysis, fetchTicker]);
 
+  // Fetch CoinGecko RWA reference data when an xStock preset is active
+  useEffect(() => {
+    if (activePreset?.category !== 'XSTOCK') {
+      setRwaRef(null);
+      return;
+    }
+    let cancelled = false;
+    async function loadRwa() {
+      try {
+        const params = new URLSearchParams({
+          mint: activePreset!.mint,
+          ...(activePreset!.rwaId ? { rwaId: activePreset!.rwaId } : {}),
+        });
+        const res = await fetch(`/api/rwa/reference?${params.toString()}`);
+        if (!res.ok) return;
+        const json = (await res.json()) as RwaReferenceResponse;
+        if (!cancelled) setRwaRef(json);
+      } catch {
+        // ignore transient RWA error
+      }
+    }
+    loadRwa();
+    return () => {
+      cancelled = true;
+    };
+  }, [activePreset, refreshTick]);
+
+  // Persist decision log to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('markout_decision_log_v1', JSON.stringify(decisionLog));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [decisionLog]);
+
   // Silent 45s background auto-polling (pauses when tab is hidden)
   useEffect(() => {
     const id = setInterval(() => {
@@ -184,15 +282,132 @@ export function MarkoutWorkspace() {
     return buildPayoffCurve(depositUsd, selectedPool.grossFeeUsd, rangePct);
   }, [selectedPool, depositUsd, rangePct, data?.payoffCurve]);
 
-  const hasAdverseExecutionState = useMemo(() => {
-    if (!selectedPool || !data) return false;
-    return (
+  const executionVerdict = useMemo(() => {
+    if (!selectedPool || !data) return null;
+
+    const jupiterImpactBps = Math.abs(liveMetrics.jupiterImpactPct ?? 0) * 100;
+    const auditMarkoutBps = liveMetrics.avgMarkoutBps ?? 0;
+    const tradeSlippageUsd = (depositUsd * jupiterImpactBps) / 10_000;
+    const lpCarryDragUsd = selectedPool.netPnlUsd < 0 ? Math.abs(selectedPool.netPnlUsd) : 0;
+    const estimatedDragUsd = tradeSlippageUsd + lpCarryDragUsd;
+
+    const refPriceUsd =
+      rwaRef?.rwaRefPriceUsd && activePreset?.category === 'XSTOCK'
+        ? rwaRef.onchainPriceUsd || data.referencePriceUsd || selectedPool.baseTokenPriceUsd
+        : data.referencePriceUsd ||
+          tickerItems.find((t) => t.mint === tokenAddress)?.priceUsd ||
+          selectedPool.baseTokenPriceUsd;
+
+    const isAdverse =
       selectedPool.outOfRangeWarning ||
       selectedPool.netPnlUsd < 0 ||
       selectedPool.positionShareOfPoolPct > 10 ||
-      data.volatility.swingPct > rangePct * 2
-    );
-  }, [selectedPool, data, rangePct]);
+      data.volatility.swingPct > rangePct * 2 ||
+      jupiterImpactBps > 100 ||
+      auditMarkoutBps > 100;
+
+    const isElevated =
+      !isAdverse &&
+      (jupiterImpactBps > 25 ||
+        auditMarkoutBps > 30 ||
+        selectedPool.positionShareOfPoolPct > 3);
+
+    const status: 'FAVORABLE' | 'ELEVATED' | 'ADVERSE' = isAdverse
+      ? 'ADVERSE'
+      : isElevated
+        ? 'ELEVATED'
+        : 'FAVORABLE';
+
+    const label =
+      status === 'ADVERSE'
+        ? 'ADVERSE SELECTION — DO NOT ROUTE'
+        : status === 'ELEVATED'
+          ? 'ELEVATED SLIPPAGE'
+          : 'FAVORABLE EXECUTION';
+
+    const action: DecisionAction =
+      status === 'ADVERSE' ? 'SKIP' : status === 'ELEVATED' ? 'SIZE DOWN' : 'ROUTE';
+
+    const headline =
+      status === 'ADVERSE'
+        ? `Routing $${depositUsd.toLocaleString()} into ${tokenSymbol} (${selectedPool.dex}) incurs ~$${estimatedDragUsd.toFixed(2)} modeled drag (${jupiterImpactBps.toFixed(1)} bps Jupiter impact${selectedPool.netPnlUsd < 0 ? ` + $${lpCarryDragUsd.toFixed(2)} negative ${horizonDays}d LP carry` : ''}; 30d swing ${data.volatility.swingPct.toFixed(1)}% vs ±${rangePct}% range).`
+        : status === 'ELEVATED'
+          ? `Routing $${depositUsd.toLocaleString()} into ${tokenSymbol} (${selectedPool.dex}) shows $${tradeSlippageUsd.toFixed(2)} est. quote drag (${jupiterImpactBps.toFixed(1)} bps Jupiter impact · ${auditMarkoutBps.toFixed(1)} bps recent flow markout). Consider splitting size.`
+          : `Routing $${depositUsd.toLocaleString()} into ${tokenSymbol} (${selectedPool.dex}) shows $${tradeSlippageUsd.toFixed(2)} est. quote drag (${jupiterImpactBps.toFixed(1)} bps impact) and +$${selectedPool.netPnlUsd.toFixed(2)} projected ${horizonDays}d LP carry.`;
+
+    return {
+      status,
+      label,
+      action,
+      headline,
+      jupiterImpactBps,
+      auditMarkoutBps,
+      estimatedDragUsd,
+      refPriceUsd,
+      slippageToleranceBps: liveMetrics.jupiterSlippageBps ?? 50,
+    };
+  }, [
+    selectedPool,
+    data,
+    liveMetrics,
+    depositUsd,
+    tokenSymbol,
+    horizonDays,
+    rangePct,
+    rwaRef,
+    activePreset,
+    tickerItems,
+    tokenAddress,
+  ]);
+
+  const samePairVenues = useMemo(() => {
+    if (data?.samePairVenues?.length) return data.samePairVenues;
+    if (!data?.pools?.length) return [];
+    const targets = ['raydium', 'orca', 'meteora'];
+    return targets
+      .map((d) => data.pools.find((p) => p.dex.toLowerCase().includes(d)))
+      .filter((p): p is AnalyzedPool => Boolean(p));
+  }, [data]);
+
+  function handleCopyReceipt() {
+    if (!executionVerdict || !selectedPool || !data) return;
+    const priceFmt =
+      executionVerdict.refPriceUsd > 0 && executionVerdict.refPriceUsd < 0.01
+        ? `$${executionVerdict.refPriceUsd.toExponential(3)}`
+        : `$${executionVerdict.refPriceUsd.toFixed(4)}`;
+    const lines = [
+      'MARKOUT EXECUTION RECEIPT',
+      `Asset: ${tokenSymbol} (${tokenAddress})`,
+      `Size: $${depositUsd.toLocaleString()}`,
+      `CoinGecko Ref Price: ${priceFmt}`,
+      `Jupiter Impact: ${executionVerdict.jupiterImpactBps.toFixed(1)} bps`,
+      `Est. USD Drag: $${executionVerdict.estimatedDragUsd.toFixed(2)}`,
+      `Verdict: ${executionVerdict.label}`,
+      `Assumptions: ${selectedPool.feeTierLabel} pool fee · ±${rangePct}% range · ${executionVerdict.slippageToleranceBps} bps quote tolerance · ${data.timestamp}`,
+      `Live URL: https://markout-gamma.vercel.app/app`,
+      'Attribution: Data by Coingecko API',
+    ].join('\n');
+    navigator.clipboard.writeText(lines);
+    setCopiedReceipt(true);
+    setTimeout(() => setCopiedReceipt(false), 2000);
+  }
+
+  function handleLogDecision() {
+    if (!executionVerdict || !selectedPool) return;
+    const entry: DecisionLogEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date().toISOString(),
+      asset: tokenSymbol,
+      mint: tokenAddress,
+      sizeUsd: depositUsd,
+      refPriceUsd: executionVerdict.refPriceUsd,
+      jupiterImpactBps: Number(executionVerdict.jupiterImpactBps.toFixed(2)),
+      estimatedDragUsd: Number(executionVerdict.estimatedDragUsd.toFixed(2)),
+      verdict: executionVerdict.action,
+      venue: selectedPool.dex,
+    };
+    setDecisionLog((prev) => [entry, ...prev].slice(0, 50));
+  }
 
   function handleCustomMintSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -427,28 +642,169 @@ export function MarkoutWorkspace() {
         {/* KPI Summary Strip */}
         {data && selectedPool && (
           <>
-            {hasAdverseExecutionState && (
-              <div className="flex items-start gap-3 rounded-lg border border-[#F43F5E]/50 bg-[#F43F5E]/10 px-4 py-3 font-mono text-xs text-[#F43F5E]">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F43F5E]" />
-                <div className="space-y-1">
-                  <div className="font-bold uppercase tracking-wider">
-                    ADVERSE EXECUTION / TOXIC FLOW WARNING ({tokenSymbol})
+            {/* Execution Verdict Banner + Visible Assumptions + Copyable Receipt */}
+            {executionVerdict && (
+              <section
+                className={`rounded-lg border px-4 py-3.5 font-mono text-xs ${
+                  executionVerdict.status === 'ADVERSE'
+                    ? 'border-[#F43F5E]/60 bg-[#F43F5E]/10'
+                    : executionVerdict.status === 'ELEVATED'
+                      ? 'border-amber-500/60 bg-amber-500/10'
+                      : 'border-[#14B8A6]/60 bg-[#14B8A6]/10'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 max-w-4xl">
+                    {executionVerdict.status === 'ADVERSE' ? (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F43F5E]" />
+                    ) : executionVerdict.status === 'ELEVATED' ? (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#14B8A6]" />
+                    )}
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                            executionVerdict.status === 'ADVERSE'
+                              ? 'bg-[#F43F5E]/20 text-[#F43F5E]'
+                              : executionVerdict.status === 'ELEVATED'
+                                ? 'bg-amber-500/20 text-amber-400'
+                                : 'bg-[#14B8A6]/20 text-[#14B8A6]'
+                          }`}
+                        >
+                          {executionVerdict.label}
+                        </span>
+                        <span className="text-[10px] text-[#9CA3AF]">
+                          {tokenSymbol} · ${depositUsd.toLocaleString()} · {selectedPool.dex}
+                        </span>
+                      </div>
+
+                      <p className="text-[#F3F4F6] leading-relaxed tabular-nums">
+                        {executionVerdict.headline}
+                      </p>
+
+                      {/* Explicit Fee & Slippage Assumptions */}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[10px] text-[#9CA3AF] tabular-nums">
+                        <span>
+                          Pool Fee:{' '}
+                          <strong className="text-[#F3F4F6]">
+                            {selectedPool.feeTierLabel}
+                          </strong>{' '}
+                          ({selectedPool.feeInferred ? 'inferred' : 'pool'})
+                        </span>
+                        <span>
+                          Range Width:{' '}
+                          <strong className="text-[#F3F4F6]">
+                            {rangePct >= 100 ? 'Full Range' : `±${rangePct}%`}
+                          </strong>
+                        </span>
+                        <span>
+                          Quote Slippage Tolerance:{' '}
+                          <strong className="text-[#F3F4F6]">
+                            {(executionVerdict.slippageToleranceBps / 100).toFixed(2)}% (
+                            {executionVerdict.slippageToleranceBps} bps)
+                          </strong>
+                        </span>
+                        <span>
+                          Ref Feed:{' '}
+                          <strong className="text-[#F3F4F6]">
+                            {new Date(data.timestamp).toLocaleTimeString()}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <p className="text-[#F3F4F6]/90 leading-relaxed tabular-nums">
-                    30d realized swing is <strong>{data.volatility.swingPct.toFixed(1)}%</strong> vs.{' '}
-                    <strong>±{rangePct}%</strong> range. Selected venue ({selectedPool.dex}) shows{' '}
-                    <strong>
-                      {selectedPool.netPnlUsd >= 0 ? '+' : '-'}$
-                      {Math.abs(selectedPool.netPnlUsd).toFixed(2)}
-                    </strong>{' '}
-                    projected net carry, <strong>{selectedPool.positionShareOfPoolPct.toFixed(2)}%</strong>{' '}
-                    pool share, and <strong>-${selectedPool.var95Usd.toFixed(2)}</strong> 95% VaR.
-                    {selectedPool.outOfRangeWarning
-                      ? ' Concentrated range breached — expect fee stoppage and amplified IL.'
-                      : ''}
-                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleCopyReceipt}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#222730] bg-[#0D0F12] px-3 py-1.5 font-mono text-[11px] font-semibold text-[#F3F4F6] hover:border-[#14B8A6]/60"
+                    >
+                      {copiedReceipt ? (
+                        <Check className="h-3.5 w-3.5 text-[#14B8A6]" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5 text-[#14B8A6]" />
+                      )}
+                      {copiedReceipt ? 'Copied Receipt' : 'Copy Execution Receipt'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleLogDecision}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#14B8A6]/40 bg-[#14B8A6]/15 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#14B8A6] hover:bg-[#14B8A6]/25"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Log Decision
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </section>
+            )}
+
+            {/* Cross-Asset Tokenized Stock (RWA) Reference Card */}
+            {rwaRef && (
+              <section className="rounded-lg border border-amber-500/35 bg-[#13161B] px-4 py-3 font-mono text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-400">
+                      RWA · TOKENIZED EQUITY
+                    </span>
+                    <span className="font-semibold text-[#F3F4F6]">
+                      {rwaRef.name} ({rwaRef.symbol}) — Solana On-Chain vs. CoinGecko RWA Ref
+                    </span>
+                    {rwaRef.fallbackUsed && (
+                      <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+                        FALLBACK LIQUID VENUE
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-[#14B8A6]">
+                    Data by Coingecko API · /rwas/{rwaRef.rwaId}
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 tabular-nums">
+                  <div className="rounded border border-[#222730] bg-[#0D0F12] p-2.5">
+                    <div className="text-[10px] uppercase text-[#9CA3AF]">
+                      Solana On-Chain Price
+                    </div>
+                    <div className="mt-1 text-base font-bold text-[#F3F4F6]">
+                      ${rwaRef.onchainPriceUsd.toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-[#222730] bg-[#0D0F12] p-2.5">
+                    <div className="text-[10px] uppercase text-[#9CA3AF]">
+                      CoinGecko RWA Ref Price
+                    </div>
+                    <div className="mt-1 text-base font-bold text-[#14B8A6]">
+                      {rwaRef.rwaRefPriceUsd > 0 ? `$${rwaRef.rwaRefPriceUsd.toFixed(2)}` : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded border border-[#222730] bg-[#0D0F12] p-2.5">
+                    <div className="text-[10px] uppercase text-[#9CA3AF]">
+                      On-Chain vs. RWA Spread
+                    </div>
+                    <div
+                      className={`mt-1 text-base font-bold ${
+                        Math.abs(rwaRef.spreadBps) > 40 ? 'text-amber-400' : 'text-[#14B8A6]'
+                      }`}
+                    >
+                      {rwaRef.spreadBps > 0 ? '+' : ''}
+                      {rwaRef.spreadBps.toFixed(1)} bps
+                    </div>
+                  </div>
+                  <div className="rounded border border-[#222730] bg-[#0D0F12] p-2.5">
+                    <div className="text-[10px] uppercase text-[#9CA3AF]">
+                      Solana Pool Reserve Depth
+                    </div>
+                    <div className="mt-1 text-base font-bold text-[#F3F4F6]">
+                      ${(rwaRef.onchainReserveUsd / 1_000_000).toFixed(2)}M
+                    </div>
+                  </div>
+                </div>
+              </section>
             )}
 
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -529,6 +885,79 @@ export function MarkoutWorkspace() {
               </div>
             </section>
 
+            {/* Same-Pair Venue Comparison Strip (Raydium · Orca · Meteora) */}
+            {samePairVenues.length > 0 && (
+              <section className="rounded-lg border border-[#222730] bg-[#13161B] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-mono text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
+                    Same-Pair Venue Comparison (Raydium · Orca · Meteora)
+                  </div>
+                  <span className="font-mono text-[10px] text-[#9CA3AF]">
+                    Click a venue card to inspect its payoff &amp; execution flow
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {samePairVenues.map((venue) => {
+                    const isSelected = venue.poolAddress === selectedPool.poolAddress;
+                    const positive = venue.netPnlUsd >= 0;
+                    return (
+                      <button
+                        key={venue.poolAddress}
+                        type="button"
+                        onClick={() => setSelectedPoolAddress(venue.poolAddress)}
+                        className={`rounded-lg border p-3 text-left font-mono transition-colors ${
+                          isSelected
+                            ? 'border-[#14B8A6] bg-[#14B8A6]/10'
+                            : 'border-[#222730] bg-[#0D0F12] hover:border-[#14B8A6]/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase text-[#14B8A6]">
+                            {venue.dex}
+                          </span>
+                          <span className="rounded border border-[#222730] bg-[#13161B] px-1.5 py-0.5 text-[10px] text-[#9CA3AF]">
+                            Fee {venue.feeTierLabel}
+                          </span>
+                        </div>
+                        <div className="mt-1 truncate text-[11px] font-semibold text-[#F3F4F6]">
+                          {venue.poolName}
+                        </div>
+                        <div className="mt-2.5 grid grid-cols-3 gap-2 text-[10px] tabular-nums">
+                          <div>
+                            <div className="text-[#9CA3AF]">TVL</div>
+                            <div className="font-semibold text-[#F3F4F6]">
+                              {venue.reserveUsd >= 1_000_000
+                                ? `$${(venue.reserveUsd / 1_000_000).toFixed(2)}M`
+                                : `$${(venue.reserveUsd / 1_000).toFixed(1)}K`}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[#9CA3AF]">24h Vol</div>
+                            <div className="font-semibold text-[#F3F4F6]">
+                              {venue.volume24hUsd >= 1_000_000
+                                ? `$${(venue.volume24hUsd / 1_000_000).toFixed(2)}M`
+                                : `$${(venue.volume24hUsd / 1_000).toFixed(1)}K`}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[#9CA3AF]">Fee vs. IL</div>
+                            <div
+                              className={`font-bold ${
+                                positive ? 'text-[#14B8A6]' : 'text-[#F43F5E]'
+                              }`}
+                            >
+                              {positive ? '+' : '-'}$
+                              {Math.abs(venue.netPnlUsd).toFixed(0)}
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             <PoolComparisonTable
               pools={data.pools}
               selectedPoolAddress={selectedPool.poolAddress}
@@ -548,6 +977,14 @@ export function MarkoutWorkspace() {
               selectedPool={selectedPool}
               activeTraderAddress={data.activeTraderAddress}
               refreshTick={refreshTick}
+              onLiveMetricsChange={setLiveMetrics}
+            />
+
+            <DecisionLog
+              entries={decisionLog}
+              onLogCurrent={handleLogDecision}
+              onClear={() => setDecisionLog([])}
+              canLog={Boolean(executionVerdict)}
             />
           </>
         )}
@@ -560,7 +997,7 @@ export function MarkoutWorkspace() {
             MARKOUT · Solana Execution Analytics &amp; LP Risk Desk
           </span>
           <div className="flex items-center gap-4">
-            <span className="text-[#14B8A6] font-semibold">Data by CoinGecko API</span>
+            <span className="text-[#14B8A6] font-semibold">Data by Coingecko API</span>
             <span>·</span>
             <span>Jupiter Swap V2</span>
             <span>·</span>

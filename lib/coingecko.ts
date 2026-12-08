@@ -200,3 +200,69 @@ export async function fetchMarketTicker(
     change24hPct: Number(changes[t.mint] ?? 0) || 0,
   }));
 }
+
+export interface OnchainTokenSnapshot {
+  mint: string;
+  priceUsd: number;
+  reserveUsd: number;
+  change24hPct: number;
+}
+
+export async function fetchOnchainTokenSnapshot(
+  mint: string
+): Promise<OnchainTokenSnapshot> {
+  const encoded = encodeURIComponent(mint);
+  const res = await cgFetch<{
+    data?: {
+      attributes?: {
+        token_prices?: Record<string, string | null>;
+        total_reserve_in_usd?: Record<string, string | null>;
+        h24_price_change_percentage?: Record<string, string | null>;
+      };
+    };
+  }>(
+    `/onchain/simple/networks/solana/token_price/${encoded}?include_total_reserve_in_usd=true&include_24hr_price_change=true`,
+    30_000
+  );
+
+  const attrs = res.data?.attributes;
+  return {
+    mint,
+    priceUsd: Number(attrs?.token_prices?.[mint] ?? 0) || 0,
+    reserveUsd: Number(attrs?.total_reserve_in_usd?.[mint] ?? 0) || 0,
+    change24hPct: Number(attrs?.h24_price_change_percentage?.[mint] ?? 0) || 0,
+  };
+}
+
+export interface CgRwaAsset {
+  id: string;
+  symbol: string;
+  name: string;
+  asset_type: string;
+  web_slug?: string;
+  last_updated?: string;
+}
+
+export interface CgRwaMarketItem {
+  id: string;
+  symbol: string;
+  name: string;
+  asset_type: string;
+  tokenized_market_data?: {
+    current_price?: number;
+    market_cap?: number;
+    total_volume?: number;
+    high_24h?: number;
+    low_24h?: number;
+    price_change_percentage_24h?: number;
+    last_updated?: string;
+  };
+}
+
+export async function fetchRwaAsset(rwaId: string): Promise<CgRwaAsset> {
+  return cgFetch<CgRwaAsset>(`/rwas/${encodeURIComponent(rwaId)}`, 45_000);
+}
+
+export async function fetchRwaMarkets(perPage = 25): Promise<CgRwaMarketItem[]> {
+  return cgFetch<CgRwaMarketItem[]>(`/rwas/markets?per_page=${perPage}`, 45_000);
+}

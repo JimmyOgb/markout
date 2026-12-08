@@ -4,6 +4,7 @@ export interface TokenPreset {
   mint: string;
   category: 'CRYPTO' | 'XSTOCK';
   decimals: number;
+  rwaId?: string;
 }
 
 export const TOKEN_PRESETS: TokenPreset[] = [
@@ -27,6 +28,7 @@ export const TOKEN_PRESETS: TokenPreset[] = [
     mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
     category: 'XSTOCK',
     decimals: 8,
+    rwaId: 'nvidia',
   },
   {
     symbol: 'TSLAx',
@@ -34,6 +36,7 @@ export const TOKEN_PRESETS: TokenPreset[] = [
     mint: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4kodwrHuuA5DE',
     category: 'XSTOCK',
     decimals: 8,
+    rwaId: 'tesla',
   },
 ];
 

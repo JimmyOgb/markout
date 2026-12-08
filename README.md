@@ -57,46 +57,45 @@ Verify the live deployment at **[https://markout-gamma.vercel.app](https://marko
 
 ---
 
-## CoinGecko Data at Work (Architecture & Endpoints)
+## How Coingecko API Is Used
 
 ```mermaid
 flowchart LR
-    U["Quant Desk UI / Wallet Adapter / Blink"] -->|"GET /api/lp/analyze, /api/wallet/audit, /api/jupiter/quote"| API["Next.js Server Proxy + 45s TTL Cache (lib/lp-math.ts)"]
-    API -->|"Pools, 30d OHLCV, Liquidity Events, Trades, Spot"| CG["CoinGecko Pro & Onchain API"]
+    U["Quant Desk UI / Wallet Adapter / Blink"] -->|"GET /api/lp/analyze, /api/wallet/audit, /api/rwa/reference, /api/jupiter/quote"| API["Next.js Server Proxy + TTL Cache (lib/lp-math.ts)"]
+    API -->|"Pools, 30d OHLCV, Trades, Spot, RWA Markets"| CG["CoinGecko Pro & Onchain API"]
     API -->|"Size Impact & Signable Tx"| JUP["Jupiter Swap V2 (/swap/v2/order)"]
     U -->|"Sign VersionedTransaction"| RPC["Solana Mainnet RPC"]
 ```
 
-| Endpoint | Purpose in App | Cache TTL |
-| :--- | :--- | :--- |
-| `/onchain/networks/solana/tokens/{address}/pools` | Cross-DEX pool discovery (Raydium, Orca, Meteora) and reserve/volume data | 45s |
-| `/onchain/networks/solana/pools/{address}/ohlcv/day?limit=30` | 30-day daily candles for realized log-return volatility ($\sigma$), drawdown, and swing | 45s |
-| `/onchain/networks/solana/pools/{address}/liquidity_events?limit=20` | Recent LP add/remove flow telemetry | 45s |
-| `/onchain/networks/solana/wallets/{address}/trades` | Per-wallet historical DEX trade fills for execution markout auditing | 45s |
-| `/onchain/networks/solana/pools/{address}/trades` | Live active trader discovery and pool-flow fallback | 45s |
-| `/onchain/simple/networks/solana/token_price/{addresses}` | Live spot reference prices for **Markout vs. Live Spot (bps)** | 45s |
+| App Route | CoinGecko API Endpoint(s) | Exact Source Files | User-Facing Feature |
+| :--- | :--- | :--- | :--- |
+| `/api/market/ticker` | `/onchain/simple/networks/solana/token_price/{addresses}?include_24hr_price_change=true` | [`lib/coingecko.ts`](lib/coingecko.ts), [`app/api/market/ticker/route.ts`](app/api/market/ticker/route.ts), [`components/LiveTickerStrip.tsx`](components/LiveTickerStrip.tsx) | Live Solana & xStock spot ticker strip, hero spot benchmark, and `/proof` spot feed |
+| `/api/lp/analyze` | `/onchain/networks/solana/tokens/{address}/pools`, `/onchain/networks/solana/pools/{address}/ohlcv/day?limit=30`, `/liquidity_events?limit=20`, `/trades`, `/token_price/{address}` | [`lib/coingecko.ts`](lib/coingecko.ts), [`lib/lp-math.ts`](lib/lp-math.ts), [`app/api/lp/analyze/route.ts`](app/api/lp/analyze/route.ts), [`components/MarkoutWorkspace.tsx`](components/MarkoutWorkspace.tsx), [`components/PoolComparisonTable.tsx`](components/PoolComparisonTable.tsx) | Execution Verdict Banner, Same-Pair Venue Comparison (Raydium · Orca · Meteora), Cross-DEX LP carry matrix, 30d volatility, 95% VaR, and payoff curve |
+| `/api/wallet/audit` | `/onchain/networks/solana/wallets/{address}/trades`, `/onchain/networks/solana/pools/{address}/trades`, `/onchain/simple/networks/solana/token_price/{addresses}` | [`lib/coingecko.ts`](lib/coingecko.ts), [`app/api/wallet/audit/route.ts`](app/api/wallet/audit/route.ts), [`components/ExecutionDesk.tsx`](components/ExecutionDesk.tsx) | **Total Hidden Slippage Cost ($)** headline KPI card, per-trade markout (bps) vs. CoinGecko spot reference, and active pool flow audit |
+| `/api/rwa/reference` | `/rwas/{id}`, `/rwas/markets`, `/onchain/simple/networks/solana/token_price/{address}?include_total_reserve_in_usd=true&include_24hr_price_change=true` | [`lib/coingecko.ts`](lib/coingecko.ts), [`app/api/rwa/reference/route.ts`](app/api/rwa/reference/route.ts), [`components/MarkoutWorkspace.tsx`](components/MarkoutWorkspace.tsx) | Cross-Asset Tokenized Stock (`NVDAx` / `TSLAx`) Solana on-chain price vs. CoinGecko aggregated RWA reference price & spread (bps) |
 
 **Data by Coingecko API**
 
 ---
 
-## Solana Integration
+## How Solana Is Used
 
-- **Crypto & Tokenized Stocks (xStocks):** Supports native SPL crypto (`JUP`, `BONK`), tokenized equities (`NVDAx`, `TSLAx`), and custom SPL mints validated with `@solana/web3.js` `PublicKey`.
-- **Jupiter Swap V2 (`/swap/v2/order`):** Computes live position-size price impact, multi-hop routes, and signable `VersionedTransaction` payloads via `@solana/wallet-adapter-react`.
-- **Solana Actions & Blinks v2.1.3:** Exposes `/actions.json` and `/api/actions/size` with `Access-Control-Allow-Origin: *`, `X-Action-Version: 2.1.3`, and `X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`.
+- **Jupiter Swap V2 Quote Routing (`/api/jupiter/quote`):** Fetches live `/swap/v2/order` quotes from Jupiter to compute exact position-size price impact (bps), multi-hop DEX routes, slippage tolerance, and signable `VersionedTransaction` payloads via `@solana/wallet-adapter-react`.
+- **Raydium · Orca · Meteora Same-Pair Venue Comparison:** Ranks live Solana CLMM/AMM pools returned by CoinGecko Onchain side-by-side by TVL, 24h volume, fee tier, and net fee-vs-IL carry so LPs can pick the optimal venue for the same pair.
+- **On-Chain Wallet Audit & RPC Verification:** Validates all SPL mints, pool addresses, and wallet addresses with `@solana/web3.js` `PublicKey`, audits historical on-chain DEX fills against CoinGecko spot reference prices, and verifies live Solana RPC health (`getSlot`, `getBlockHeight`) on `/proof`.
+- **Crypto, Tokenized Equities (xStocks), & Blinks v2.1.3:** Covers native SPL crypto (`JUP`, `SOL`, `BONK`), tokenized equities (`NVDAx`, `TSLAx`), custom SPL mints, and CORS-compliant Solana Actions (`/actions.json` + `/api/actions/size`).
 
 ---
 
 ## Screenshots
 
-| Cross-DEX LP Risk Desk (`JUP`) | LP Payoff Curve (-40% to +40%) |
+| Live Markout Landing (`/`) | Adverse BONK $250K · ±5% Verdict & Same-Pair Pools (`/app`) |
 | :---: | :---: |
-| ![Markout Cross-DEX LP Risk Desk](docs/screenshots/markout-desk.png) | ![Markout LP Payoff Curve](docs/screenshots/markout-payoff-curve.png) |
+| ![Live Markout Landing](docs/screenshots/01-landing-live-markout.png) | ![Adverse BONK Verdict & Same-Pair Comparison](docs/screenshots/02-app-adverse-bonk-verdict.png) |
 
-| Tokenized Stock LP Analysis (`NVDAx`) | Wallet Execution-Quality Audit |
+| Wallet Hidden Slippage KPI & Execution Decision Log (`/app`) | Wallet-Free Live RPC & CoinGecko Feed Proof (`/proof`) |
 | :---: | :---: |
-| ![Markout Tokenized Stock Analysis](docs/screenshots/markout-tokenized-stock.png) | ![Markout Execution Audit](docs/screenshots/markout-execution-audit.png) |
+| ![Hidden Slippage KPI & Decision Log](docs/screenshots/03-app-rwa-and-decision-log.png) | ![Live Feed Proof Verifier](docs/screenshots/04-proof-verifier.png) |
 
 ---
 

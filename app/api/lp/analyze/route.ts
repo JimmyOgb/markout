@@ -5,6 +5,7 @@ import {
   fetchPoolOhlcv,
   fetchPoolTrades,
   fetchTokenPools,
+  fetchTokenPrices,
 } from '@/lib/coingecko';
 import {
   analyzePool,
@@ -45,10 +46,11 @@ export async function GET(req: NextRequest) {
     );
     const topPoolAddress = sortedByReserve[0].attributes.address;
 
-    const [ohlcvList, liquidityEvents, recentTrades] = await Promise.all([
+    const [ohlcvList, liquidityEvents, recentTrades, tokenPrices] = await Promise.all([
       fetchPoolOhlcv(topPoolAddress, 30),
       fetchPoolLiquidityEvents(topPoolAddress, 20),
       fetchPoolTrades(topPoolAddress).catch(() => []),
+      fetchTokenPrices([tokenAddress]).catch(() => ({} as Record<string, number>)),
     ]);
 
     const volatility = computeVolatilityMetrics(ohlcvList);
@@ -59,6 +61,18 @@ export async function GET(req: NextRequest) {
 
     const bestPool = pools[0];
     const payoffCurve = buildPayoffCurve(depositUsd, bestPool.grossFeeUsd, rangePct);
+    const referencePriceUsd =
+      tokenPrices[tokenAddress] ?? bestPool.baseTokenPriceUsd ?? 0;
+
+    // Pick top live pool per core Solana DEX (Raydium, Orca, Meteora) for side-by-side same-pair comparison
+    const targetDexes = ['raydium', 'orca', 'meteora'] as const;
+    const samePairVenues = targetDexes
+      .map((dexKey) => {
+        const matching = pools.filter((p) => p.dex.toLowerCase().includes(dexKey));
+        if (matching.length === 0) return null;
+        return matching.sort((a, b) => b.netPnlUsd - a.netPnlUsd)[0];
+      })
+      .filter((p): p is NonNullable<typeof p> => p !== null);
 
     const activeTraderAddress =
       recentTrades.find((t) => t.attributes?.tx_from_address)?.attributes.tx_from_address ?? null;
@@ -68,11 +82,13 @@ export async function GET(req: NextRequest) {
       depositUsd,
       horizonDays,
       rangePct,
+      referencePriceUsd,
       topPoolAddress,
       activeTraderAddress,
       volatility,
       liquidityEvents,
       pools,
+      samePairVenues,
       payoffCurve,
       attribution: 'Data by Coingecko API',
       timestamp: new Date().toISOString(),

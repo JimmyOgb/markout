@@ -113,6 +113,15 @@ export default function ProofPage() {
       latencyMs: null,
       detail: 'Probing Blink v2.1.3 action...',
     },
+    {
+      id: 'rwa',
+      name: 'CoinGecko RWA & xStock Feed',
+      endpoint: '/api/rwa/reference',
+      status: 'checking',
+      httpStatus: null,
+      latencyMs: null,
+      detail: 'Probing Solana xStock & CoinGecko RWA reference...',
+    },
   ]);
 
   const [rpc, setRpc] = useState<RpcCheck>({
@@ -273,13 +282,30 @@ export default function ProofPage() {
       })
     );
 
-    const [rpcRes, tickerRes, analyzeRes, jupiterRes, actionsRes] = await Promise.all([
-      rpcPromise,
-      tickerPromise,
-      analyzePromise,
-      jupiterPromise,
-      actionsPromise,
-    ]);
+    const rwaPromise = probeEndpoint(
+      'rwa',
+      'CoinGecko RWA & xStock Feed',
+      '/api/rwa/reference',
+      (json) => {
+        const onchain = Number(json.onchainPriceUsd ?? 0);
+        const ref = Number(json.rwaRefPriceUsd ?? 0);
+        return {
+          ok: onchain > 0,
+          status: 'live',
+          detail: `${String(json.symbol ?? 'NVDAx')} $${onchain.toFixed(2)} on-chain vs $${ref.toFixed(2)} RWA ref`,
+        };
+      }
+    );
+
+    const [rpcRes, tickerRes, analyzeRes, jupiterRes, actionsRes, rwaRes] =
+      await Promise.all([
+        rpcPromise,
+        tickerPromise,
+        analyzePromise,
+        jupiterPromise,
+        actionsPromise,
+        rwaPromise,
+      ]);
 
     const topPoolAddress =
       typeof analyzeRes.json?.topPoolAddress === 'string'
@@ -321,6 +347,7 @@ export default function ProofPage() {
       auditRes.check,
       jupiterRes.check,
       actionsRes.check,
+      rwaRes.check,
     ]);
     setLastCheckedAt(new Date().toISOString());
     setRunning(false);
@@ -552,7 +579,7 @@ export default function ProofPage() {
       <footer className="border-t border-[#222730] bg-[#13161B] py-3">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 font-mono text-[11px] text-[#9CA3AF]">
           <span>MARKOUT · Wallet-Free Execution Verifier</span>
-          <span className="text-[#14B8A6] font-semibold">Data by CoinGecko API</span>
+          <span className="text-[#14B8A6] font-semibold">Data by Coingecko API</span>
         </div>
       </footer>
     </div>

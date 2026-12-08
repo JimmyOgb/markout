@@ -68,7 +68,7 @@ export function TopNav({ showWallet = false }: TopNavProps) {
 
         <div className="flex items-center gap-3">
           <span className="hidden sm:inline-block rounded border border-[#222730] bg-[#0D0F12] px-2.5 py-1 font-mono text-[11px] text-[#14B8A6]">
-            Data by CoinGecko API
+            Data by Coingecko API
           </span>
           {showWallet ? (
             <WalletMultiButton />

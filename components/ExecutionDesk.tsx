@@ -38,6 +38,15 @@ interface JupiterOrderResponse {
   error?: string;
 }
 
+export interface LiveExecutionMetrics {
+  avgMarkoutBps: number | null;
+  hiddenSlippageUsd: number | null;
+  tradeCount: number | null;
+  jupiterImpactPct: number | null;
+  jupiterSlippageBps: number | null;
+  jupiterRoute: string | null;
+}
+
 interface Props {
   tokenAddress: string;
   tokenSymbol: string;
@@ -45,6 +54,7 @@ interface Props {
   selectedPool: AnalyzedPool | null;
   activeTraderAddress: string | null;
   refreshTick: number;
+  onLiveMetricsChange?: (metrics: LiveExecutionMetrics) => void;
 }
 
 export function ExecutionDesk({
@@ -54,6 +64,7 @@ export function ExecutionDesk({
   selectedPool,
   activeTraderAddress,
   refreshTick,
+  onLiveMetricsChange,
 }: Props) {
   const { publicKey, sendTransaction } = useWallet();
   const { connection } = useConnection();
@@ -225,6 +236,17 @@ export function ExecutionDesk({
       .filter(Boolean)
       .join(' → ') || quoteData?.router || 'Jupiter V2';
 
+  useEffect(() => {
+    onLiveMetricsChange?.({
+      avgMarkoutBps: auditData?.avgMarkoutBps ?? null,
+      hiddenSlippageUsd: auditData?.hiddenSlippageUsd ?? null,
+      tradeCount: auditData?.tradeCount ?? null,
+      jupiterImpactPct: quoteData ? Number(quoteData.priceImpactPct ?? quoteData.priceImpact ?? 0) : null,
+      jupiterSlippageBps: quoteData?.slippageBps ?? null,
+      jupiterRoute: quoteData ? routeLabels : null,
+    });
+  }, [auditData, quoteData, routeLabels, onLiveMetricsChange]);
+
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Wallet Execution-Quality & Hidden Slippage Audit */}
@@ -291,6 +313,35 @@ export function ExecutionDesk({
 
           {auditData && (
             <>
+              {/* Elevated Headline KPI Card: Total Hidden Slippage Cost ($) */}
+              <div className="rounded-lg border border-[#F43F5E]/40 bg-[#F43F5E]/10 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#F43F5E]">
+                      Total Hidden Slippage Cost ($)
+                    </div>
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#F3F4F6] tabular-nums">
+                      ${auditData.hiddenSlippageUsd.toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono text-[11px] text-[#9CA3AF] tabular-nums space-y-0.5">
+                    <div>
+                      <span className="text-[#F3F4F6] font-semibold">
+                        {auditData.tradeCount}
+                      </span>{' '}
+                      historical fills audited (
+                      {auditData.source === 'wallet_trades' ? 'Wallet History' : 'Pool Flow'})
+                    </div>
+                    <div>
+                      Assumptions: Fill price vs. live CoinGecko spot · Signed markout drag
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded border border-slate-800 bg-[#080C14] p-3">
                   <div className="font-mono text-[10px] uppercase text-slate-400">
@@ -320,13 +371,13 @@ export function ExecutionDesk({
                 </div>
                 <div className="rounded border border-slate-800 bg-[#080C14] p-3">
                   <div className="font-mono text-[10px] uppercase text-slate-400">
-                    Hidden Slippage Cost
+                    Avg Drag / Trade
                   </div>
                   <div className="mt-1 font-mono text-base font-semibold text-red-400 tabular-nums">
-                    ${auditData.hiddenSlippageUsd.toFixed(2)}
+                    ${auditData.tradeCount > 0 ? (auditData.hiddenSlippageUsd / auditData.tradeCount).toFixed(2) : '0.00'}
                   </div>
                   <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                    Est. execution drag
+                    Per audited swap fill
                   </div>
                 </div>
               </div>
