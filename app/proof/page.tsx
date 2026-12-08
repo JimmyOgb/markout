@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Connection } from '@solana/web3.js';
 import { TopNav } from '@/components/TopNav';
 import { TOKEN_PRESETS, USDC_MINT } from '@/lib/constants';
 import type { TickerItem } from '@/lib/coingecko';
@@ -125,8 +124,7 @@ export default function ProofPage() {
   ]);
 
   const [rpc, setRpc] = useState<RpcCheck>({
-    endpoint:
-      process.env.NEXT_PUBLIC_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
+    endpoint: '/api/proof/rpc',
     status: 'checking',
     latencyMs: null,
     slot: null,
@@ -193,29 +191,41 @@ export default function ProofPage() {
     }
 
     const rpcPromise = (async (): Promise<RpcCheck> => {
-      const rpcUrl =
-        process.env.NEXT_PUBLIC_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
       const started = performance.now();
       try {
-        const conn = new Connection(rpcUrl, 'confirmed');
-        const [rawSlot, rawBlockHeight] = await Promise.all([
-          conn.getSlot(),
-          conn.getBlockHeight(),
-        ]);
-        const slot = Number(rawSlot);
-        const blockHeight = Number(rawBlockHeight);
+        const res = await fetch('/api/proof/rpc', { cache: 'no-store' });
         const latencyMs = Math.round(performance.now() - started);
+        const json = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          endpoint?: string;
+          slot?: number | null;
+          blockHeight?: number | null;
+          latencyMs?: number | null;
+          error?: string;
+        };
+        if (!res.ok || !json.ok || json.slot == null || json.blockHeight == null) {
+          return {
+            endpoint: json.endpoint || '/api/proof/rpc',
+            status: 'failed',
+            latencyMs: json.latencyMs ?? latencyMs,
+            slot: null,
+            blockHeight: null,
+            detail: json.error || `HTTP ${res.status}`,
+          };
+        }
+        const slot = Number(json.slot);
+        const blockHeight = Number(json.blockHeight);
         return {
-          endpoint: rpcUrl,
+          endpoint: json.endpoint || 'https://api.mainnet-beta.solana.com',
           status: 'live',
-          latencyMs,
+          latencyMs: json.latencyMs ?? latencyMs,
           slot,
           blockHeight,
           detail: `Slot #${slot.toLocaleString()} · Height #${blockHeight.toLocaleString()}`,
         };
       } catch (e) {
         return {
-          endpoint: rpcUrl,
+          endpoint: '/api/proof/rpc',
           status: 'failed',
           latencyMs: Math.round(performance.now() - started),
           slot: null,
