@@ -76,7 +76,7 @@ export function PoolComparisonTable({
           </span>
         </div>
         <span className="font-mono text-[11px] text-sky-400">
-          Data by Coingecko API
+          Data by CoinGecko API
         </span>
       </div>
 

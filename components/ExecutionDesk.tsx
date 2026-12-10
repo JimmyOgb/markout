@@ -85,9 +85,11 @@ export function ExecutionDesk({
   const [copiedBlink, setCopiedBlink] = useState(false);
 
   useEffect(() => {
-    if (publicKey) {
+    if (!publicKey) return;
+    const id = setTimeout(() => {
       setWalletInput(publicKey.toBase58());
-    }
+    }, 0);
+    return () => clearTimeout(id);
   }, [publicKey]);
 
   const runAudit = useCallback(
@@ -137,14 +139,20 @@ export function ExecutionDesk({
   // Auto-audit pool flow on initial load if no wallet is entered yet
   useEffect(() => {
     if (selectedPool?.poolAddress && !auditData && !walletInput) {
-      runAudit('');
+      const id = setTimeout(() => {
+        void runAudit('');
+      }, 0);
+      return () => clearTimeout(id);
     }
   }, [selectedPool?.poolAddress, auditData, walletInput, runAudit]);
 
   // Live refresh on heartbeat tick
   useEffect(() => {
     if (refreshTick > 0 && (walletInput || selectedPool?.poolAddress)) {
-      runAudit();
+      const id = setTimeout(() => {
+        void runAudit();
+      }, 0);
+      return () => clearTimeout(id);
     }
   }, [refreshTick, walletInput, selectedPool?.poolAddress, runAudit]);
 
@@ -265,7 +273,7 @@ export function ExecutionDesk({
               </span>
             )}
             <span className="font-mono text-[11px] text-sky-400">
-              Data by Coingecko API
+              Data by CoinGecko API
             </span>
           </div>
         </div>

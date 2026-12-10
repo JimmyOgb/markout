@@ -140,7 +140,7 @@ export function MarkoutWorkspace() {
   const [selectedPoolAddress, setSelectedPoolAddress] = useState<string | null>(null);
   const [tickerItems, setTickerItems] = useState<TickerItem[]>([]);
   const [refreshTick, setRefreshTick] = useState(0);
-  const [rwaRef, setRwaRef] = useState<RwaReferenceResponse | null>(null);
+  const [rwaRefState, setRwaRefState] = useState<RwaReferenceResponse | null>(null);
   const [liveMetrics, setLiveMetrics] = useState<LiveExecutionMetrics>({
     avgMarkoutBps: null,
     hiddenSlippageUsd: null,
@@ -217,14 +217,16 @@ export function MarkoutWorkspace() {
   }, []);
 
   useEffect(() => {
-    fetchAnalysis();
-    fetchTicker();
+    const id = setTimeout(() => {
+      void fetchAnalysis();
+      void fetchTicker();
+    }, 0);
+    return () => clearTimeout(id);
   }, [fetchAnalysis, fetchTicker]);
 
   // Fetch CoinGecko RWA reference data when an xStock preset is active
   useEffect(() => {
     if (activePreset?.category !== 'XSTOCK') {
-      setRwaRef(null);
       return;
     }
     let cancelled = false;
@@ -237,7 +239,7 @@ export function MarkoutWorkspace() {
         const res = await fetch(`/api/rwa/reference?${params.toString()}`);
         if (!res.ok) return;
         const json = (await res.json()) as RwaReferenceResponse;
-        if (!cancelled) setRwaRef(json);
+        if (!cancelled) setRwaRefState(json);
       } catch {
         // ignore transient RWA error
       }
@@ -247,6 +249,8 @@ export function MarkoutWorkspace() {
       cancelled = true;
     };
   }, [activePreset, refreshTick]);
+
+  const rwaRef = activePreset?.category === 'XSTOCK' ? rwaRefState : null;
 
   // Persist decision log to localStorage
   useEffect(() => {
@@ -385,7 +389,7 @@ export function MarkoutWorkspace() {
       `Verdict: ${executionVerdict.label}`,
       `Assumptions: ${selectedPool.feeTierLabel} pool fee · ±${rangePct}% range · ${executionVerdict.slippageToleranceBps} bps quote tolerance · ${data.timestamp}`,
       `Live URL: https://markout-gamma.vercel.app/app`,
-      'Attribution: Data by Coingecko API',
+      'Attribution: Data by CoinGecko API',
     ].join('\n');
     navigator.clipboard.writeText(lines);
     setCopiedReceipt(true);
@@ -761,7 +765,7 @@ export function MarkoutWorkspace() {
                     )}
                   </div>
                   <span className="text-[10px] text-[#14B8A6]">
-                    Data by Coingecko API · /rwas/{rwaRef.rwaId}
+                    Data by CoinGecko API · /rwas/{rwaRef.rwaId}
                   </span>
                 </div>
 
@@ -997,7 +1001,7 @@ export function MarkoutWorkspace() {
             MARKOUT · Solana Execution Analytics &amp; LP Risk Desk
           </span>
           <div className="flex items-center gap-4">
-            <span className="text-[#14B8A6] font-semibold">Data by Coingecko API</span>
+            <span className="text-[#14B8A6] font-semibold">Data by CoinGecko API</span>
             <span>·</span>
             <span>Jupiter Swap V2</span>
             <span>·</span>

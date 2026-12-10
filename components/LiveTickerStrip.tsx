@@ -31,9 +31,12 @@ export function LiveTickerStrip({ items, activeMint, onSelectMint }: Props) {
     }
 
     if (Object.keys(nextFlashes).length > 0) {
-      setFlashes(nextFlashes);
-      const timer = setTimeout(() => setFlashes({}), 1200);
-      return () => clearTimeout(timer);
+      const startTimer = setTimeout(() => setFlashes(nextFlashes), 0);
+      const clearTimer = setTimeout(() => setFlashes({}), 1200);
+      return () => {
+        clearTimeout(startTimer);
+        clearTimeout(clearTimer);
+      };
     }
   }, [items]);
 
@@ -87,7 +90,7 @@ export function LiveTickerStrip({ items, activeMint, onSelectMint }: Props) {
         </div>
 
         <span className="hidden lg:inline font-mono text-[10px] text-slate-500 shrink-0">
-          Data by Coingecko API
+          Data by CoinGecko API
         </span>
       </div>
     </div>

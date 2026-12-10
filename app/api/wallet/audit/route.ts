@@ -143,7 +143,7 @@ export async function GET(req: NextRequest) {
       avgMarkoutBps: Number(avgMarkoutBps.toFixed(2)),
       hiddenSlippageUsd: Number(hiddenSlippageUsd.toFixed(2)),
       trades,
-      attribution: 'Data by Coingecko API',
+      attribution: 'Data by CoinGecko API',
       timestamp: new Date().toISOString(),
     });
   } catch (err) {

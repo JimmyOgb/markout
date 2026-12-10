@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
         marketMatch?.tokenized_market_data?.last_updated ??
         rwaMeta?.last_updated ??
         new Date().toISOString(),
-      attribution: 'Data by Coingecko API',
+      attribution: 'Data by CoinGecko API',
       timestamp: new Date().toISOString(),
     });
   } catch (err) {

@@ -16,7 +16,7 @@ export async function GET() {
     const items = await fetchMarketTicker(tokens);
     return NextResponse.json({
       items,
-      attribution: 'Data by Coingecko API',
+      attribution: 'Data by CoinGecko API',
       timestamp: new Date().toISOString(),
     });
   } catch (err) {

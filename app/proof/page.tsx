@@ -364,7 +364,10 @@ export default function ProofPage() {
   }, []);
 
   useEffect(() => {
-    runVerification();
+    const id = setTimeout(() => {
+      void runVerification();
+    }, 0);
+    return () => clearTimeout(id);
   }, [runVerification]);
 
   const healthyCount =
@@ -589,7 +592,7 @@ export default function ProofPage() {
       <footer className="border-t border-[#222730] bg-[#13161B] py-3">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 font-mono text-[11px] text-[#9CA3AF]">
           <span>MARKOUT · Wallet-Free Execution Verifier</span>
-          <span className="text-[#14B8A6] font-semibold">Data by Coingecko API</span>
+          <span className="text-[#14B8A6] font-semibold">Data by CoinGecko API</span>
         </div>
       </footer>
     </div>

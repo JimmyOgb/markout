@@ -142,7 +142,10 @@ export default function LandingPage() {
   }, [defaultToken.mint]);
 
   useEffect(() => {
-    loadLiveSnapshot();
+    const id = setTimeout(() => {
+      void loadLiveSnapshot();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadLiveSnapshot]);
 
   const markoutIsAdverse = (snapshot?.avgMarkoutBps ?? 0) > 30;
@@ -467,7 +470,7 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 font-mono text-[11px] text-[#9CA3AF]">
           <span>MARKOUT · High-Frequency Solana Execution Analytics</span>
           <div className="flex items-center gap-4">
-            <span className="text-[#14B8A6] font-semibold">Data by Coingecko API</span>
+            <span className="text-[#14B8A6] font-semibold">Data by CoinGecko API</span>
             <span>·</span>
             <Link href="/proof" className="hover:text-[#F3F4F6]">
               Feed Proof

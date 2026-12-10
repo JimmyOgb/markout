@@ -70,7 +70,7 @@ export function RiskCharts({ payoffCurve, volatility, selectedPoolName }: Props)
               -{volatility.maxDrawdownPct.toFixed(1)}%
             </strong>
           </span>
-          <span className="text-sky-400">Data by Coingecko API</span>
+          <span className="text-sky-400">Data by CoinGecko API</span>
         </div>
       </div>
 

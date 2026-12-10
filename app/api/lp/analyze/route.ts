@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
       pools,
       samePairVenues,
       payoffCurve,
-      attribution: 'Data by Coingecko API',
+      attribution: 'Data by CoinGecko API',
       timestamp: new Date().toISOString(),
     });
   } catch (err) {

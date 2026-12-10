@@ -74,7 +74,7 @@ flowchart LR
 | `/api/wallet/audit` | `/onchain/networks/solana/wallets/{address}/trades`, `/onchain/networks/solana/pools/{address}/trades`, `/onchain/simple/networks/solana/token_price/{addresses}` | [`lib/coingecko.ts`](lib/coingecko.ts), [`app/api/wallet/audit/route.ts`](app/api/wallet/audit/route.ts), [`components/ExecutionDesk.tsx`](components/ExecutionDesk.tsx) | **Total Hidden Slippage Cost ($)** headline KPI card, per-trade markout (bps) vs. CoinGecko spot reference, and active pool flow audit |
 | `/api/rwa/reference` | `/rwas/{id}`, `/rwas/markets`, `/onchain/simple/networks/solana/token_price/{address}?include_total_reserve_in_usd=true&include_24hr_price_change=true` | [`lib/coingecko.ts`](lib/coingecko.ts), [`app/api/rwa/reference/route.ts`](app/api/rwa/reference/route.ts), [`components/MarkoutWorkspace.tsx`](components/MarkoutWorkspace.tsx) | Cross-Asset Tokenized Stock (`NVDAx` / `TSLAx`) Solana on-chain price vs. CoinGecko aggregated RWA reference price & spread (bps) |
 
-**Data by Coingecko API**
+**Data by CoinGecko API**
 
 ---
 
