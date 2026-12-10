@@ -109,6 +109,11 @@ flowchart LR
 
 Cache behavior in code: CoinGecko API reads use a 45-second in-process TTL by default; the live ticker uses 20 seconds. LP analysis and wallet audit do not set explicit Vercel edge-cache headers. Jupiter quotes use a separate 30-second in-process cache.
 
+## What's Next & Sustainability
+
+- **Post-Hackathon Roadmap:** Expand historical LP backtesting windows, add automated alerts for out-of-range positions, and deepen RWA / xStocks execution analytics.
+- **Sustainable Business Model (Zero-Incentive Fit):** Because retail traders expect free charts, Markout pairs free pre-trade analysis with a small integrator fee (10–25 bps) directly on `ExecutionDesk` swaps, alongside B2B post-trade slippage and markout attribution reports for professional LPs and execution desks.
+
 ## Run Locally (Reproducible Setup)
 
 ~~~bash
